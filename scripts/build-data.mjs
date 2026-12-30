@@ -37,6 +37,9 @@ const FERRY_NAMES = {
   1623: "Hoboken & Paulus Hook – Brookfield Place",
 };
 const BUS_NAMES = {
+  1: "Newark – Jersey City", 10: "Bayonne – Journal Square",
+  80: "Greenville – Journal Square & Exchange Place", 81: "Bayonne – Exchange Place",
+  87: "Greenville – Journal Square & Hoboken",
   119: "Bayonne & Jersey City – New York", 123: "Jersey City Heights – New York",
   125: "Journal Square – New York", 126: "Hoboken – New York",
 };
@@ -315,10 +318,14 @@ const bus = await addFeed({
   stopId: (s) => (s.stop_name.startsWith("PORT AUTHORITY") ? "PABT" : s.stop_id),
   stopName: (s) => busStopName(s.stop_name),
   // "119J NEW YORK VIA JOURNAL SQUARE-Exact Fare" -> "New York Via Journal Square"
-  headsign: (r) => busStopName(r.trip_headsign.replace(/-Exact Fare$/i, "").replace(/^\d+[A-Z]?\s+/, "")
+  headsign: (r) => busStopName(r.trip_headsign.replace(/-Exact Fare?$/i, "").replace(/^\d+[A-Z]?\s+/, "")
+    .replace("SOCIETY HILL WESTSIDE AVE SOCIETY HILL SIP AVE", "SOCIETY HILL VIA SIP AVE")
+    .replace("SECAUCUS UPS DR ONLY SECAUCUS", "SECAUCUS").replace("NEWARK-IVY", "NEWARK IVY")
+    .replace("TURNPIKE EXP EXCHANGE PL", "EXCHANGE PLACE VIA TURNPIKE").replace(/\b(GATES|SIP) AVENUE\b/g, "$1 AVE").replace(/TERM$/, "TERMINAL")
+    .replace("JERSEY CITY EXCHANGE", "EXCHANGE").replace(/\bEXCHANGE PL\b/, "EXCHANGE PLACE").replace(/\bJOURNAL SQ\b/, "JOURNAL SQUARE")
     .replace(/HAMILTON PK/, "HAMILTON PARK").replace(/CHRIST HOSP$/, "CHRIST HOSPITAL")
     .replace(/CONGRESS STA$/, "CONGRESS ST").replace("HOBOKEN-PATH", "HOBOKEN TERMINAL")
-    .replace(/JERSEY CITY( AND)? BAYONNE/, "BAYONNE").replace("JERSEY CITY JFK", "JFK").replace("JERSEY CITY JOURNAL", "JOURNAL")).replace(/ Via /, " via "),
+    .replace(/JERSEY CITY( AND)? BAYONNE/, "BAYONNE").replace("JERSEY CITY JFK", "JFK").replace("JERSEY CITY JOURNAL", "JOURNAL")).replaceAll(" Via ", " via "),
 });
 await addShapes(join(dir, "njtbus"), "bus", bus, 8);
 done();
@@ -331,6 +338,7 @@ for (const [mode, min] of Object.entries(MINIMUM)) {
   console.log(`${mode}: ${n} trips, ${Object.values(net.stops).filter((s) => s.mode === mode).length} stops, through ${feeds[mode].through}`);
   if (n < min) throw new Error(`${mode} has only ${n} trips; expected at least ${min}`);
 }
+for (const id of BUS_ROUTES) if (!net.patterns.some((p) => p.route === id)) throw new Error(`Bus ${id} has no trips`);
 if (Object.keys(net.stops).some((id) => id.endsWith("undefined"))) throw new Error("A PATH station name is not in PATH_CODES");
 
 const out = { firstDate: compact(DATES[0]), feeds, ...net };

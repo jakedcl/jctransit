@@ -16,7 +16,10 @@ export const TIME_ZONE = "America/New_York";
 /** Ferry routes that touch Jersey City or Hoboken Terminal (NY Waterway route ids). */
 export const FERRY_ROUTES = ["15", "16", "19", "23", "32", "45", "1623"];
 /** NJ Transit buses between Jersey City or Hoboken and the Port Authority Bus Terminal. */
-export const BUS_ROUTES = ["119", "123", "125", "126"];
+const NEW_YORK_BUSES = ["119", "123", "125", "126"];
+/** The busiest NJ Transit buses that stay in New Jersey and feed PATH and the ferries. */
+const LOCAL_BUSES = ["1", "10", "80", "81", "87"];
+export const BUS_ROUTES = [...LOCAL_BUSES, ...NEW_YORK_BUSES];
 export const RAIL_ROUTES = ["HBLR"];
 
 /** Search and map area: Newark to the East Side, Bayonne to Fort Lee. */

@@ -22,7 +22,7 @@ export function About() {
     <>
       <PageHead title="About JC Transit" />
       <div class="prose">
-        <p>JC Transit puts the ways between Jersey City and New York on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail and the NJ Transit buses to Port Authority.</p>
+        <p>JC Transit puts the ways between Jersey City and New York on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail, the NJ Transit buses to Port Authority, and the busiest local buses that connect to PATH and the ferries.</p>
         <p>It's an unofficial app. It isn't run by or connected to PATH, the Port Authority, NJ Transit or NY Waterway. Check with them before a trip you can't miss.</p>
         <h2>What's live</h2>
         <ul>

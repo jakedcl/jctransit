@@ -126,15 +126,15 @@ export function parseNjtDate(value: string): number | null {
 
 export function parseNjtAlerts(xml: string, mode: "rail" | "bus"): Alert[] {
   if (!xml.includes("<rss")) throw new Error("Unexpected NJ Transit reply");
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].flatMap(([, item]) => {
+  const alerts = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].flatMap(([, item]): Alert[] => {
     const tag = (name: string) => plain(item.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1] ?? "");
     const text = tag("description");
     const url = tag("link");
     let routes: string[];
     if (mode === "bus") {
-      // Titles read "BUS 119 - Dec 30, 2026 02:48:42 PM".
+      // Titles read "BUS 119 - Dec 30, 2026 02:48:42 PM". The text isn't searched: "January 1" isn't the 1 bus.
       const named: string[] = tag("title").match(/^BUS ([\d, ]+)/)?.[1].match(/\d+/g) ?? [];
-      routes = BUS_ROUTES.filter((r) => named.includes(r) || new RegExp(`\\b${r}\\b`).test(text));
+      routes = BUS_ROUTES.filter((r) => named.includes(r));
       if (!routes.length) return [];
     } else {
       // The light rail feed also covers Newark and the River Line.
@@ -146,6 +146,14 @@ export function parseNjtAlerts(xml: string, mode: "rail" | "bus"): Alert[] {
       ...(url.startsWith("https://") ? { url } : {}),
     }];
   });
+  // NJ Transit posts a copy of each bus alert for every route it affects.
+  const byText = new Map<string, Alert>();
+  for (const a of alerts) {
+    const same = byText.get(a.text);
+    if (!same) byText.set(a.text, a);
+    else same.routes = [...new Set([...same.routes, ...a.routes])];
+  }
+  return [...byText.values()];
 }
 
 type Photon = {

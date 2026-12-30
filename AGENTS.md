@@ -20,6 +20,7 @@ Cloudflare Worker plus a Preact app. No keys, no database.
 - Only show a time as live when a live feed says so. If a feed fails, say so and show the schedule.
 - The ferry company renumbers trips when it republishes. `matchFerries` handles that.
 - NJ Transit live data needs an approved developer account, so rail and bus are schedule only.
+- Local buses and light rail never cross the river. Toward New York, the home list shows them only when they reach a PATH station or ferry dock without backtracking (`connectionAfter`, `headsToNewYork`).
 - Schedules run out. `client/data/transit.json` holds the last day for each agency, and the weekly workflow opens a PR with new ones.
 
 ## Rules

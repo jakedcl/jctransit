@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { Link, useLocation } from "wouter";
 import type { Departure } from "../lib/engine";
-import type { Route, Stop } from "../lib/net";
+import { connectionAfter, type Route, type Stop } from "../lib/net";
 import { useApp } from "../lib/store";
 import { clock, minutesUntil } from "../lib/time";
 import { Icon, ModeIcon } from "./Icons";
@@ -39,12 +39,15 @@ export function statusText(d: Departure): string {
 
 /** One line and destination, with its next few times. */
 export function DepartureGroup({ list, now }: { list: Departure[]; now: number }) {
+  const { net } = useApp();
   const [d, ...rest] = list;
+  const connects = net && d.pattern.dir === "local" ? connectionAfter(net, d.pattern, d.index) : undefined;
   return (
     <Link class="group" href={`/route/${d.route.id}`}>
       <Badge route={d.route} />
       <span class="group__text">
         <span class="group__sign">{d.pattern.sign}</span>
+        {connects ? <span class="muted">Stops near {connects.name} {connects.mode === "path" ? "PATH" : "ferry"}</span> : null}
         <span class="muted">{statusText(d)}</span>
       </span>
       <span class="group__times">

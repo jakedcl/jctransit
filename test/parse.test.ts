@@ -66,6 +66,12 @@ test("NJ Transit alerts keep only this app's routes", () => {
   expect(parseNjtAlerts(`<rss>${item("x", "River LINE: changes")}${item("x", "8th Street elevator")}</rss>`, "rail")).toHaveLength(1);
 });
 
+test("one bus alert posted for several routes shows once, and dates aren't route numbers", () => {
+  const item = (route: string, text: string) => `<item><title>BUS ${route} - x</title><description>${text}</description></item>`;
+  const alerts = parseNjtAlerts(`<rss>${item("80", "Holiday service")}${item("119", "Holiday service")}${item("400", "Detour on January 1 at 10 AM")}</rss>`, "bus");
+  expect(alerts.map((a) => a.routes)).toEqual([["80", "119"]]);
+});
+
 test("NJ Transit dates are New York time, summer and winter", () => {
   expect(parseNjtDate("Jul 4, 2026 02:00:00 PM")).toBe(Date.UTC(2026, 6, 4, 18));
   expect(parseNjtDate("Dec 30, 2026 02:00:00 PM")).toBe(Date.UTC(2026, 11, 30, 19));
