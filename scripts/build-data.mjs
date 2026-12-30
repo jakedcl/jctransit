@@ -224,8 +224,7 @@ async function addShapes(dir, mode, shapeUse, tolerance) {
     for (const [id] of [...uses].sort((a, b) => b[1].count - a[1].count)) {
       const line = points.get(id)?.sort((a, b) => a[0] - b[0]).map((p) => [p[1], p[2]]);
       if (!line || line.length < 2) continue;
-      const near = mode === "ferry" ? 60 : 45;
-      const covered = (p) => kept.some((k) => k.some((q) => meters(p, q) < near));
+      const covered = (p) => kept.some((k) => k.some((q) => meters(p, q) < 45));
       const fresh = line.filter((p) => !covered(p)).length / line.length;
       if (kept.length && fresh < 0.04) continue;
       kept.push(line);
@@ -268,7 +267,7 @@ for (const [pair, lines] of Object.entries(PATH_TRACKS)) {
   });
 }
 
-const ferry = await addFeed({
+await addFeed({
   dir: join(dir, "nyw"), mode: "ferry", prefix: "ferry",
   routes: (r) => FERRY_ROUTES.includes(r.route_id) && {
     id: `F${r.route_id}`, name: FERRY_NAMES[r.route_id], short: "Ferry", color: "#0a7ea4", text: "#ffffff",
@@ -277,7 +276,23 @@ const ferry = await addFeed({
   stopName: (s) => ({ 4: "Brookfield Place", 10: "Hoboken Terminal", 12: "Liberty Harbor", 14: "Midtown / W 39th St", 18: "Pier 11 / Wall St" })[s.stop_id] ?? s.stop_name,
   headsign: (_, last) => last,
 });
-await addShapes(join(dir, "nyw"), "ferry", ferry, 5);
+// The ferry company's own shapes are rough straight lines. These were drawn from OpenStreetMap
+// except 18-20, which smooths the company's course. Keys are stop ids; an unmapped leg fails the build.
+const ferryLines = JSON.parse(readFileSync(join(ROOT, "scripts/ferry-segments.json"), "utf8"));
+const drawnLegs = new Set();
+const dock = (id) => round5([net.stops[`ferry-${id}`].lon, net.stops[`ferry-${id}`].lat]);
+for (const p of net.patterns.filter((q) => net.routes[q.route].mode === "ferry")) {
+  for (let i = 1; i < p.stops.length; i++) {
+    const [a, b] = [p.stops[i - 1], p.stops[i]].map((id) => id.replace("ferry-", ""));
+    const pair = ferryLines[`${a}-${b}`] ? `${a}-${b}` : `${b}-${a}`;
+    if (!ferryLines[pair]) throw new Error(`No ferry line drawn between stops ${a} and ${b}. Add it to scripts/ferry-segments.json.`);
+    if (drawnLegs.has(`${p.route}|${pair}`)) continue;
+    drawnLegs.add(`${p.route}|${pair}`);
+    shapes.features.push({
+      type: "Feature", properties: { route: p.route, mode: "ferry", pair }, geometry: { type: "LineString", coordinates: [dock(pair.split("-")[0]), ...ferryLines[pair], dock(pair.split("-")[1])] },
+    });
+  }
+}
 
 const rail = await addFeed({
   dir: join(dir, "njtrail"), mode: "rail", prefix: "rail",

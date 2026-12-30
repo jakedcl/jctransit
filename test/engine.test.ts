@@ -3,9 +3,10 @@ import { sideOf } from "@config/network";
 import { describe, expect, test } from "vitest";
 import { arrivalAt, departures, indexLive } from "../client/lib/engine";
 import { buildNet, type RawNet } from "../client/lib/net";
+import { headingNear } from "../client/lib/geo";
 import { plan } from "../client/lib/planner";
 import { dayStart, fromInput, toInput } from "../client/lib/time";
-import { estimateTrains } from "../client/lib/trains";
+import { boatHeading, estimateTrains } from "../client/lib/trains";
 
 const MIN = 60_000;
 const raw: RawNet = {
@@ -119,4 +120,21 @@ test("places a train between two stations from their countdowns", () => {
   expect(train.lon).toBeCloseTo((-74.03238 - 74.01193) / 2, 4);
   // A train Exchange Place still expects hasn't left it yet.
   expect(estimateTrains(net, [sign("EXP", 1001.5), sign("WTC", 1005)], tracks, at(1001.2))).toEqual([]);
+});
+
+describe("direction arrows", () => {
+  test("follow the line, not a straight shot to the end", () => {
+    const line: [number, number][] = [[-74.03, 40.7], [-74.03, 40.72], [-74.01, 40.72]];
+    expect(headingNear(line, { lon: -74.0301, lat: 40.71 })).toBeCloseTo(0);
+    expect(headingNear(line, { lon: -74.02, lat: 40.7201 })).toBeCloseTo(90);
+    expect(headingNear([...line].reverse(), { lon: -74.02, lat: 40.7201 })).toBeCloseTo(270);
+  });
+  test("a boat uses its own heading at sea and the route's heading at the dock", () => {
+    const tracks = new Map([["ferry-17>ferry-14", [[-74.03239, 40.71384], [-74.02, 40.71384], [-74.00386, 40.7606]] as [number, number][]]]);
+    const index = indexLive(net, live({ ferry: { boats: [boat], trips: [{ trip: "a", boat: "7", stops: [["17", at(990)], ["14", at(1010)]] }] } }));
+    const sea = { ...boat, lat: 40.73, lon: -74.015 };
+    expect(boatHeading(net, index, { ...sea, bearing: 33 }, tracks, at(1000))).toBe(33);
+    expect(boatHeading(net, index, { ...sea, bearing: null }, tracks, at(1000))).toBeCloseTo(14.7, 0);
+    expect(boatHeading(net, index, { ...boat, lat: 40.7139, lon: -74.0322, bearing: 250 }, tracks, at(1000))).toBeCloseTo(90);
+  });
 });

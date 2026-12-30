@@ -1,9 +1,10 @@
-import type { PathTrain } from "@config/live";
+import type { Boat, PathTrain } from "@config/live";
 import type { Side } from "@config/network";
-import { along } from "./geo";
+import type { LiveIndex } from "./engine";
+import { along, headingNear, meters } from "./geo";
 import type { Net } from "./net";
 
-export type Train = { id: string; route: string; dir: Side; next: string; at: number; lon: number; lat: number };
+export type Train = { id: string; route: string; dir: Side; next: string; at: number; lon: number; lat: number; heading: number };
 
 /** Tolerance when deciding two station signs are counting down to the same train. */
 const SAME_TRAIN_MS = 100_000;
@@ -36,12 +37,28 @@ export function estimateTrains(
         const left = at - now;
         if (left < -30_000 || left > run) continue;
         if (before.some((b) => b > now && Math.abs(at - run - b) < SAME_TRAIN_MS)) continue;
-        const [lon, lat] = along(track, 1 - left / run);
-        out.push({ id: `${p.route}-${p.dir}-${i}-${Math.round(at / 60_000)}`, route: p.route, dir: p.dir, next: p.stops[i], at, lon, lat });
+        out.push({ id: `${p.route}-${p.dir}-${i}-${Math.round(at / 60_000)}`, route: p.route, dir: p.dir, next: p.stops[i], at, ...along(track, 1 - left / run) });
       }
     }
   }
   return out;
+}
+
+/** At the dock a boat reports no useful heading, so point it along the route it takes next. */
+const AT_DOCK = 150;
+
+export function boatHeading(net: Net, live: LiveIndex, boat: Boat, tracks: Map<string, [number, number][]>, now: number): number | null {
+  const pattern = boat.trip ? live.boatPattern.get(boat.trip) : undefined;
+  const stops = live.data.ferry?.trips.find((t) => t.trip === boat.trip)?.stops;
+  if (!pattern || !stops) return boat.bearing;
+  const offset = pattern.stops.length - stops.length;
+  const docked = pattern.stops.findIndex((id) => meters(net.stops.get(id)!, boat) < AT_DOCK);
+  if (docked < 0 && boat.bearing !== null) return boat.bearing;
+  const upcoming = stops.findIndex(([, at]) => at > now);
+  const next = docked >= 0 ? docked + 1 : upcoming < 0 ? pattern.stops.length - 1 : upcoming + offset;
+  const to = Math.max(1, Math.min(pattern.stops.length - 1, next));
+  const track = tracks.get(`${pattern.stops[to - 1]}>${pattern.stops[to]}`);
+  return track ? headingNear(track, boat) : boat.bearing;
 }
 
 export function trackIndex(shapes: GeoJSON.FeatureCollection<GeoJSON.LineString>) {
@@ -49,10 +66,10 @@ export function trackIndex(shapes: GeoJSON.FeatureCollection<GeoJSON.LineString>
   for (const f of shapes.features) {
     const pair = f.properties?.pair as string | undefined;
     if (!pair) continue;
-    const [a, b] = pair.split("-");
+    const [a, b] = pair.split("-").map((id) => `${f.properties?.mode}-${id}`);
     const line = f.geometry.coordinates as [number, number][];
-    tracks.set(`path-${a}>path-${b}`, line);
-    tracks.set(`path-${b}>path-${a}`, [...line].reverse());
+    tracks.set(`${a}>${b}`, line);
+    tracks.set(`${b}>${a}`, [...line].reverse());
   }
   return tracks;
 }

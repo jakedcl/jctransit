@@ -12,7 +12,7 @@ import shapesUrl from "../data/shapes.json?url";
 import { mapStyle } from "../lib/basemap";
 import { useApp } from "../lib/store";
 import { clock } from "../lib/time";
-import { estimateTrains, trackIndex } from "../lib/trains";
+import { boatHeading, estimateTrains, trackIndex } from "../lib/trains";
 import { useTrips } from "../views/Plan";
 
 setWorkerUrl(workerUrl);
@@ -24,19 +24,34 @@ const zoomed = (...stops: number[]) => ["interpolate", ["linear"], ["zoom"], ...
 /** Both Journal Square to 33rd services share one drawn line. */
 const drawn = (route: string) => (route === "ATW" ? "YEL" : route);
 
-function vehicleImage(mode: "path" | "ferry", color: string, ink: string): ImageData {
-  const size = 64;
+/** SimBus's marker: an arrowhead tucked behind a disc. The symbol inside stays upright. */
+function vehicleImage(mode: "path" | "ferry", color: string, ink: string, heading: number | null): ImageData {
+  const size = 112;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const c = canvas.getContext("2d")!;
+  c.translate(size / 2, size / 2);
+  c.lineJoin = "round";
+  c.strokeStyle = "#ffffff";
+  if (heading !== null) {
+    c.save();
+    c.rotate((heading * Math.PI) / 180);
+    c.scale(1.75, 1.75);
+    c.translate(-16, -16);
+    const arrow = new Path2D("M16 -12 L30.5 8 L16 3.5 L1.5 8 Z");
+    c.lineWidth = 3;
+    c.stroke(arrow);
+    c.fillStyle = color;
+    c.fill(arrow);
+    c.restore();
+  }
   c.beginPath();
-  c.arc(32, 32, 26, 0, Math.PI * 2);
+  c.arc(0, 0, 26, 0, Math.PI * 2);
   c.fillStyle = color;
   c.fill();
   c.lineWidth = 5;
-  c.strokeStyle = "#ffffff";
   c.stroke();
-  c.translate(32 - 18, 32 - 18);
+  c.translate(-18, -18);
   c.scale(1.5, 1.5);
   c.lineWidth = 2;
   c.lineCap = c.lineJoin = "round";
@@ -138,7 +153,7 @@ export default function MapView() {
       m.addLayer({ id: `line-${mode}`, type: "line", source: "lines", filter, minzoom, layout, paint: { "line-color": ["get", "color"], "line-width": width, "line-offset": offset, ...extra } });
     };
     line("bus", zoomed(11, 1, 14, 2.5), { "line-opacity": 0.45 }, 11);
-    line("ferry", zoomed(10, 1.5, 14, 2.5), { "line-dasharray": [2, 1.6] });
+    line("ferry", zoomed(10, 1.5, 14, 3));
     line("rail", zoomed(10, 2, 13, 3, 16, 5));
     line("path", zoomed(10, 2.5, 13, 4, 16, 5));
     m.addLayer({ id: "trip-edge", type: "line", source: "trip", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 10 } });
@@ -183,10 +198,6 @@ export default function MapView() {
       id: "me", type: "circle", source: "me",
       paint: { "circle-radius": 8, "circle-color": ["match", ["get", "kind"], "gps", "#1a73f0", "#c8102e"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
     });
-    for (const r of net.routes.values()) {
-      if (r.mode === "path") m.addImage(`path-${r.id}`, vehicleImage("path", r.color, r.text), { pixelRatio: 2 });
-    }
-    m.addImage("ferry", vehicleImage("ferry", "#0a7ea4", "#ffffff"), { pixelRatio: 2 });
     m.addLayer({
       id: "vehicles", type: "symbol", source: "vehicles",
       layout: { "icon-image": ["get", "icon"], "icon-size": zoomed(10, 0.5, 13, 0.8, 16, 1.05), "icon-allow-overlap": true, "icon-ignore-placement": true },
@@ -225,13 +236,21 @@ export default function MapView() {
       if (!m || !net || document.hidden) return;
       const features: GeoJSON.Feature[] = [];
       const add = (lon: number, lat: number, properties: object) => features.push({ type: "Feature", properties, geometry: { type: "Point", coordinates: [lon, lat] } });
+      // One image per line and direction, drawn the first time it's needed.
+      const icon = (route: string, heading: number | null) => {
+        const r = net.routes.get(route)!;
+        const turn = heading === null ? null : (Math.round(heading / 10) * 10) % 360;
+        const id = `${route}@${turn}`;
+        if (!m.hasImage(id)) m.addImage(id, vehicleImage(r.mode === "ferry" ? "ferry" : "path", r.color, r.text, turn), { pixelRatio: 2 });
+        return id;
+      };
       const wanted = (route: string) => !routeId || drawn(routeId) === drawn(route);
       if (live?.data.path && tracks && !hidden.includes("path")) {
         for (const t of estimateTrains(net, live.data.path, tracks, Date.now())) {
           if (!wanted(t.route)) continue;
           const min = Math.max(0, Math.round((t.at - Date.now()) / 60_000));
           add(t.lon, t.lat, {
-            icon: `path-${t.route}`, title: `PATH to ${net.patterns.find((p) => p.route === t.route && p.dir === t.dir)!.sign}`,
+            icon: icon(t.route, t.heading), title: `PATH to ${net.patterns.find((p) => p.route === t.route && p.dir === t.dir)!.sign}`,
             detail: `${net.stops.get(t.next)!.name} ${min ? `in ${min} min` : "now"}`, note: "Estimated position",
           });
         }
@@ -240,7 +259,7 @@ export default function MapView() {
         for (const b of live.data.ferry.boats) {
           const pattern = b.trip ? live.boatPattern.get(b.trip) : undefined;
           if (!pattern || !wanted(pattern.route)) continue;
-          add(b.lon, b.lat, { icon: "ferry", title: b.name, detail: `Ferry to ${pattern.sign}`, note: `Live position at ${clock(b.at)}` });
+          add(b.lon, b.lat, { icon: icon(pattern.route, tracks ? boatHeading(net, live, b, tracks, Date.now()) : b.bearing), title: b.name, detail: `Ferry to ${pattern.sign}`, note: `Live position at ${clock(b.at)}` });
         }
       }
       (m.getSource("vehicles") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
