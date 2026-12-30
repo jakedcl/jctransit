@@ -151,7 +151,8 @@ export function parseNjtAlerts(xml: string, mode: "rail" | "bus"): Alert[] {
   for (const a of alerts) {
     const same = byText.get(a.text);
     if (!same) byText.set(a.text, a);
-    else same.routes = [...new Set([...same.routes, ...a.routes])];
+    // Keep the newest copy, with the routes from all of them.
+    else byText.set(a.text, { ...((a.at ?? 0) > (same.at ?? 0) ? a : same), routes: [...new Set([...same.routes, ...a.routes])] });
   }
   return [...byText.values()];
 }
