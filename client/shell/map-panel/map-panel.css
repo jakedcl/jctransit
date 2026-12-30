@@ -1,0 +1,50 @@
+/* Give the shell a definite block-size. Its map and panel are direct children. */
+[data-map-panel] {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+[data-map-panel] > [data-map] {
+  grid-area: 1 / 1;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+[data-map-panel] > [data-panel] {
+  grid-area: 2 / 1;
+  box-sizing: border-box;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--panel-ink, CanvasText);
+  background: var(--panel-surface, Canvas);
+}
+[data-map-panel] [data-panel-header] { flex: none; }
+[data-map-panel] [data-panel-body] { overflow: auto; overscroll-behavior: contain; min-height: 0; }
+[data-map-panel] [data-panel-handle] {
+  display: none;
+  margin: 0 auto;
+  min-height: 44px;
+  min-width: 64px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+[data-map-panel][data-panel-mode="sheet"] > [data-panel] {
+  height: var(--sheet-height);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+[data-map-panel][data-panel-mode="sheet"] [data-panel-handle] { display: block; }
+[data-map-panel][data-panel-mode="sidebar"] {
+  grid-template: minmax(0, 1fr) / minmax(0, var(--sidebar-width, 20rem)) minmax(0, 1fr);
+}
+[data-map-panel][data-panel-mode="sidebar"] > [data-panel] { grid-area: 1 / 1; }
+[data-map-panel][data-panel-mode="sidebar"] > [data-map] { grid-area: 1 / 2; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-map-panel][data-panel-mode="sheet"]:not([data-dragging]) > [data-panel] {
+    transition: height 160ms ease-out;
+  }
+}

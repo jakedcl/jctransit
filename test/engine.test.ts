@@ -1,0 +1,122 @@
+import type { LiveData } from "@config/live";
+import { sideOf } from "@config/network";
+import { describe, expect, test } from "vitest";
+import { arrivalAt, departures, indexLive } from "../client/lib/engine";
+import { buildNet, type RawNet } from "../client/lib/net";
+import { plan } from "../client/lib/planner";
+import { dayStart, fromInput, toInput } from "../client/lib/time";
+import { estimateTrains } from "../client/lib/trains";
+
+const MIN = 60_000;
+const raw: RawNet = {
+  firstDate: "20261229",
+  feeds: { path: { through: "2027-01-01" }, ferry: { through: "2027-01-01" }, rail: { through: "2027-01-01" }, bus: { through: "2027-01-01" } },
+  stops: {
+    "path-GRV": { name: "Grove Street", lat: 40.71966, lon: -74.04245, mode: "path" },
+    "path-EXP": { name: "Exchange Place", lat: 40.71676, lon: -74.03238, mode: "path" },
+    "path-WTC": { name: "World Trade Center", lat: 40.71271, lon: -74.01193, mode: "path" },
+    "ferry-17": { name: "Paulus Hook", lat: 40.71384, lon: -74.03239, mode: "ferry" },
+    "ferry-14": { name: "Midtown", lat: 40.7606, lon: -74.00386, mode: "ferry" },
+    "rail-1": { name: "Danforth Av", lat: 40.69236, lon: -74.08726, mode: "rail" },
+    "rail-2": { name: "Exchange Place", lat: 40.71601, lon: -74.03409, mode: "rail" },
+  },
+  routes: {
+    RED: { mode: "path", name: "Newark – World Trade Center", short: "PATH", color: "#f00", text: "#fff" },
+    F19: { mode: "ferry", name: "Paulus Hook – Midtown", short: "Ferry", color: "#00f", text: "#fff" },
+    HBLR: { mode: "rail", name: "Light Rail", short: "HBLR", color: "#088", text: "#fff" },
+  },
+  // Service 0 runs every day; service 1 only on Dec 29.
+  services: ["1111", "1"],
+  patterns: [
+    { route: "RED", dir: "ny", sign: "World Trade Center", stops: ["path-GRV", "path-EXP", "path-WTC"], profiles: [[0, 3, 7]], trips: [[0, 1000, 0], [0, 1010, 0], [0, 1020, 0], [1, 1450, 0]] },
+    { route: "F19", dir: "ny", sign: "Midtown", stops: ["ferry-17", "ferry-14"], profiles: [[0, 20]], trips: [[0, 990, 0, "a"], [0, 1030, 0, "b"]] },
+    { route: "HBLR", dir: "local", sign: "Hoboken", stops: ["rail-1", "rail-2"], profiles: [[0, 12]], trips: [[0, 995, 0]] },
+  ],
+};
+const net = buildNet(raw);
+const day = dayStart("20261230");
+const at = (m: number) => day + m * MIN;
+const live = (part: Partial<LiveData>): LiveData => ({ at: at(1000), path: null, ferry: null, ...part });
+const boat = { id: "7", name: "Jackie", lat: 40.72, lon: -74.03, bearing: null, trip: "a", at: at(1000) };
+
+describe("time", () => {
+  test("service days start at New York midnight", () => {
+    expect(day).toBe(Date.UTC(2026, 11, 30, 5));
+    expect(dayStart("20260704")).toBe(Date.UTC(2026, 6, 4, 4));
+  });
+  test("time picker values survive a round trip", () => {
+    expect(toInput(fromInput("2026-12-30T17:05")!)).toBe("2026-12-30T17:05");
+  });
+});
+
+describe("departures", () => {
+  test("lists scheduled trips in the window", () => {
+    expect(departures(net, null, "path-GRV", at(1001), at(1100)).map((d) => (d.at - day) / MIN)).toEqual([1010, 1020]);
+  });
+  test("finds a trip after midnight that belongs to the day before", () => {
+    // 24:10 on Dec 29 is 12:10 AM on Dec 30.
+    expect(departures(net, null, "path-GRV", at(0), at(60)).map((d) => (d.at - day) / MIN)).toEqual([10]);
+  });
+  test("lists nothing at the last stop", () => {
+    expect(departures(net, null, "path-WTC", at(0), at(1440))).toEqual([]);
+  });
+  test("live PATH times replace the schedule until the last one", () => {
+    const index = indexLive(net, live({ path: [{ station: "GRV", line: "RED", dir: "ny", target: "WTC", at: at(1012) }] }));
+    const list = departures(net, index, "path-GRV", at(1000), at(1100));
+    expect(list.map((d) => [(d.at - day) / MIN, d.live])).toEqual([[1012, true], [1020, false]]);
+    expect(arrivalAt(list[0], 2)).toBe(at(1019));
+  });
+  test("follows a very late boat by trip id", () => {
+    // Trip "a" is 29 minutes late, which is close to when trip "b" was due.
+    const index = indexLive(net, live({ ferry: { boats: [boat], trips: [
+      { trip: "a", boat: "7", stops: [["17", at(1019)], ["14", at(1039)]] }, { trip: "b", stops: [["17", at(1030)], ["14", at(1050)]] },
+      { trip: "z", stops: [["99", at(1030)]] },
+    ] } }));
+    const list = departures(net, index, "ferry-17", at(1000), at(1100));
+    expect(list.map((d) => [(d.at - day) / MIN, d.live, d.late])).toEqual([[1019, true, 29], [1030, false, 0]]);
+  });
+  test("falls back to stops and times when ferry trip ids change", () => {
+    const index = indexLive(net, live({ ferry: { boats: [boat], trips: [{ trip: "new-id", boat: "7", stops: [["17", at(1032)], ["14", at(1052)]] }] } }));
+    expect(departures(net, index, "ferry-17", at(1000), at(1100)).map((d) => [(d.at - day) / MIN, d.live])).toEqual([[1032, true]]);
+  });
+  test("marks a canceled ferry", () => {
+    const index = indexLive(net, live({ ferry: { boats: [], trips: [{ trip: "b", canceled: true, stops: [["17", at(1030)], ["14", at(1050)]] }] } }));
+    expect(departures(net, index, "ferry-17", at(1000), at(1100))[0].canceled).toBe(true);
+  });
+});
+
+describe("planner", () => {
+  const grove = { lat: 40.7197, lon: -74.0425 };
+  const wtc = { lat: 40.7127, lon: -74.0119 };
+  test("rides direct when it can", () => {
+    const { trips } = plan(net, null, grove, wtc, at(1005));
+    expect(trips[0].legs.map((l) => l.departure.route.id)).toEqual(["RED"]);
+    expect(trips[0].legs[0].departure.at).toBe(at(1010));
+  });
+  test("changes from light rail to PATH", () => {
+    const { trips } = plan(net, null, { lat: 40.6924, lon: -74.0873 }, wtc, at(985));
+    expect(trips[0].legs.map((l) => l.departure.route.id)).toEqual(["HBLR", "RED"]);
+    expect(trips[0].legs[1].departure.at).toBeGreaterThan(trips[0].legs[0].arrive);
+  });
+  test("never walks across the Hudson", () => {
+    const { trips, walkOnly } = plan(net, null, { lat: 40.7138, lon: -74.0324 }, wtc, at(1200));
+    expect(trips).toEqual([]);
+    expect(walkOnly).toBeNull();
+  });
+});
+
+test("knows which side of the river a place is on", () => {
+  for (const [lat, lon] of [[40.7138, -74.0324], [40.7351, -74.0265], [40.7526, -74.0219], [40.6873, -74.0752], [40.7759, -74.0129]]) expect(sideOf(lat, lon)).toBe("nj");
+  for (const [lat, lon] of [[40.715, -74.0178], [40.7032, -74.0061], [40.7606, -74.0039], [40.733, -74.0071]]) expect(sideOf(lat, lon)).toBe("ny");
+});
+
+test("places a train between two stations from their countdowns", () => {
+  const tracks = new Map([["path-EXP>path-WTC", [[-74.03238, 40.71676], [-74.01193, 40.71271]] as [number, number][]]]);
+  const sign = (station: string, m: number) => ({ station, line: "RED", dir: "ny" as const, target: "WTC", at: at(m) });
+  // Exchange Place now lists only the next train, so this one is halfway under the river.
+  const [train, ...rest] = estimateTrains(net, [sign("EXP", 1010), sign("WTC", 1002)], tracks, at(1000));
+  expect(rest).toEqual([]);
+  expect(train.lon).toBeCloseTo((-74.03238 - 74.01193) / 2, 4);
+  // A train Exchange Place still expects hasn't left it yet.
+  expect(estimateTrains(net, [sign("EXP", 1001.5), sign("WTC", 1005)], tracks, at(1001.2))).toEqual([]);
+});
