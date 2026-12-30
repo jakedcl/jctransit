@@ -1,3 +1,4 @@
+import { BUS_ROUTES } from "@config/network";
 import { useMemo } from "preact/hooks";
 import { useLocation, useSearch } from "wouter";
 import { Icon } from "../components/Icons";
@@ -122,7 +123,7 @@ export function Plan() {
       {result && !result.trips.length && !result.walkOnly ? (
         <div class="empty">
           <strong>No trip found</strong>
-          <p>This planner covers PATH, ferries, light rail and the 119, 123, 125 and 126 buses, with up to one change. It doesn't cover the subway.</p>
+          <p>This planner covers PATH, ferries, light rail and the {BUS_ROUTES.slice(0, -1).join(", ")} and {BUS_ROUTES.at(-1)} buses, with up to one change. It doesn't cover the subway.</p>
         </div>
       ) : null}
       {result?.trips.length ? <p class="muted">Walking times are estimates. Subway connections aren't included.</p> : null}

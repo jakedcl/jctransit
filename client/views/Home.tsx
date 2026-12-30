@@ -4,8 +4,8 @@ import { Link } from "wouter";
 import { Icon } from "../components/Icons";
 import { DirectionTabs, groupDepartures, Notice, StopCard } from "../components/parts";
 import { departures, type Departure } from "../lib/engine";
-import { walkMinutes } from "../lib/geo";
-import { nearest, servesDirection, type Net, type Stop } from "../lib/net";
+import { walkMinutes, type Point } from "../lib/geo";
+import { connectionAfter, headsToNewYork, nearest, servesDirection, type Net, type Stop } from "../lib/net";
 import type { LiveIndex } from "../lib/engine";
 import { useApp } from "../lib/store";
 
@@ -15,18 +15,23 @@ const NEAR_BUS = 500;
 
 type Card = { stop: Stop; groups: Departure[][]; walk?: number };
 
-/** Light rail stays in New Jersey, so going to New York only trips that reach a PATH or ferry stop count. */
-function reachesCrossing(net: Net, d: Departure): boolean {
-  const byCrossing = (id: string) =>
-    nearest(net, net.stops.get(id)!, 350, (t) => t.side === "nj" && (t.mode === "path" || t.mode === "ferry")).length > 0;
-  return !byCrossing(d.pattern.stops[d.index]) && d.pattern.stops.slice(d.index + 1).some(byCrossing);
-}
-
 function groupsAt(net: Net, live: LiveIndex | null, stop: Stop, dir: Side, now: number) {
-  const groups = groupDepartures(
+  return groupDepartures(
     departures(net, live, stop.id, now - 30_000, now + WINDOW).filter((d) => d.pattern.dir === dir || d.pattern.dir === "local"),
   );
-  return stop.mode === "rail" && dir === "ny" ? groups.filter(([d]) => reachesCrossing(net, d)) : groups;
+}
+
+/** Light rail and local buses stay in New Jersey, so toward New York they only help if they reach PATH or a ferry. */
+function helps(net: Net, from: Point, dir: Side, d: Departure): boolean {
+  if (d.pattern.dir !== "local") return true;
+  const connection = connectionAfter(net, d.pattern, d.index);
+  return dir === "ny" && connection !== undefined && headsToNewYork(net, from, connection);
+}
+
+/** One line going one useful way. Local buses run both ways under one direction, so go by where they connect. */
+function lineKey(net: Net, stop: Stop, d: Departure): string {
+  if (stop.mode !== "bus") return `${stop.mode}|${d.route.id}|${d.pattern.sign}`;
+  return `${d.route.id}|${connectionAfter(net, d.pattern, d.index)?.id ?? d.pattern.dir}`;
 }
 
 export function Home() {
@@ -44,7 +49,7 @@ export function Home() {
       // Heading home: list the places to leave from on the other side of the river.
       const cards = [...net.stops.values()]
         .filter((s) => s.side !== direction && s.mode !== "rail" && usable(s))
-        .map((stop) => ({ stop, groups: groupsAt(net, live, stop, direction, now) }))
+        .map((stop) => ({ stop, groups: groupsAt(net, live, stop, direction, now).filter(([d]) => d.pattern.dir !== "local") }))
         .filter((c) => c.groups.length);
       const order = { path: 0, ferry: 1, rail: 2, bus: 3 };
       return { savedCards, cards: cards.sort((a, b) => order[a.stop.mode] - order[b.stop.mode] || a.stop.lat - b.stop.lat).slice(0, 12) };
@@ -54,12 +59,10 @@ export function Home() {
     for (const { stop, distance } of nearest(net, place, NEAR, (s) => s.side === side && usable(s))) {
       if (stop.mode === "bus" && stop.side === "nj" && distance > NEAR_BUS) continue;
       // Show each line at its closest stop only.
-      const groups = groupsAt(net, live, stop, direction, now).filter(([d]) => {
-        const key = stop.mode === "bus" ? `${d.route.id}|${d.pattern.dir}` : `${stop.mode}|${d.route.id}|${d.pattern.sign}`;
-        if (stop.mode !== "path" && shown.has(key)) return false;
-        return true;
-      });
-      for (const [d] of groups) shown.add(stop.mode === "bus" ? `${d.route.id}|${d.pattern.dir}` : `${stop.mode}|${d.route.id}|${d.pattern.sign}`);
+      const groups = groupsAt(net, live, stop, direction, now)
+        .filter(([d]) => helps(net, place, direction, d))
+        .filter(([d]) => stop.mode === "path" || !shown.has(lineKey(net, stop, d)));
+      for (const [d] of groups) shown.add(lineKey(net, stop, d));
       if (groups.length) cards.push({ stop, groups, walk: place.kind === "default" ? undefined : walkMinutes(distance) });
       if (cards.length >= 10) break;
     }

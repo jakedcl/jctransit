@@ -2,7 +2,7 @@ import type { LiveData } from "@config/live";
 import { sideOf } from "@config/network";
 import { describe, expect, test } from "vitest";
 import { arrivalAt, departures, indexLive } from "../client/lib/engine";
-import { buildNet, type RawNet } from "../client/lib/net";
+import { buildNet, connectionAfter, headsToNewYork, type RawNet } from "../client/lib/net";
 import { headingNear } from "../client/lib/geo";
 import { plan } from "../client/lib/planner";
 import { dayStart, fromInput, toInput } from "../client/lib/time";
@@ -103,6 +103,42 @@ describe("planner", () => {
     const { trips, walkOnly } = plan(net, null, { lat: 40.7138, lon: -74.0324 }, wtc, at(1200));
     expect(trips).toEqual([]);
     expect(walkOnly).toBeNull();
+  });
+});
+
+describe("local buses", () => {
+  const stop = (lat: number, lon: number) => ({ name: "Stop", lat, lon, mode: "bus" as const });
+  const bus = (sign: string, stops: string[], extra = {}) => ({ route: "80", dir: "local" as const, sign, stops, profiles: [[0, 4, 8]], trips: [[0, 985, 0]] as [number, number, number][], ...extra });
+  const local = buildNet({
+    ...raw,
+    stops: { ...raw.stops, "bus-west": stop(40.7197, -74.0725), "bus-mid": stop(40.7197, -74.0575), "bus-grove": stop(40.7199, -74.0431) },
+    routes: { ...raw.routes, 80: { mode: "bus", name: "Local", short: "80", color: "#444", text: "#fff" } },
+    patterns: [...raw.patterns, bus("Grove", ["bus-west", "bus-mid", "bus-grove"]), bus("West", ["bus-grove", "bus-mid", "bus-west"]), bus("No exit", ["bus-west", "bus-mid", "bus-grove"], { noExit: [2] })],
+  });
+  const [toward, away, noExit] = local.patterns.slice(-3);
+  test("know which PATH station they reach", () => {
+    expect(connectionAfter(local, toward, 0)?.id).toBe("path-GRV");
+    expect(connectionAfter(local, away, 1)).toBeUndefined();
+    expect(connectionAfter(local, noExit, 0)).toBeUndefined();
+  });
+  test("don't offer a ride to a station the rider is already at", () => {
+    expect(connectionAfter(local, toward, 2)).toBeUndefined();
+  });
+  test("name PATH over a ferry they reach first", () => {
+    // Light rail passes Paulus Hook just before Exchange Place.
+    const passes = buildNet({ ...raw, stops: { ...raw.stops, "rail-0": { name: "Essex St", lat: 40.7128, lon: -74.0355, mode: "rail" } },
+      patterns: [{ route: "HBLR", dir: "local", sign: "North", stops: ["rail-1", "rail-0", "rail-2"], profiles: [[0, 5, 8]], trips: [[0, 985, 0]] }] });
+    expect(connectionAfter(passes, passes.patterns[0], 0)?.id).toBe("path-EXP");
+  });
+  test("don't send a rider away from New York to reach PATH", () => {
+    const newark = { ...local.stops.get("path-GRV")!, id: "path-NWK", lat: 40.73454, lon: -74.16375 };
+    const rider = { lat: 40.716, lon: -74.048 };
+    expect(headsToNewYork(local, rider, newark)).toBe(false);
+    expect(headsToNewYork(local, rider, local.stops.get("path-EXP")!)).toBe(true);
+  });
+  test("connect to PATH in the planner", () => {
+    const { trips } = plan(local, null, { lat: 40.7197, lon: -74.0725 }, { lat: 40.7127, lon: -74.0119 }, at(980));
+    expect(trips[0].legs.map((l) => l.departure.route.id)).toEqual(["80", "RED"]);
   });
 });
 
