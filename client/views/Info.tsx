@@ -1,0 +1,42 @@
+import { MODE_LABEL } from "@config/network";
+import { AlertCard, Notice, PageHead } from "../components/parts";
+import { useApp } from "../lib/store";
+
+export function Alerts() {
+  const { alerts, alertsFailed } = useApp();
+  return (
+    <>
+      <PageHead title="Service alerts" />
+      {alerts?.failed.length ? <Notice>Couldn't load alerts for {alerts.failed.map((m) => MODE_LABEL[m]).join(", ")}.</Notice> : null}
+      {!alerts ? <p class="muted">{alertsFailed ? "Alerts aren't loading right now. Trying again shortly." : "Loading alerts…"}</p> : null}
+      {[...(alerts?.alerts ?? [])].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).map((a) => <AlertCard key={a.id} alert={a} />)}
+      {alerts && !alerts.alerts.length && !alerts.failed.length ? <div class="empty"><strong>No alerts right now</strong></div> : null}
+    </>
+  );
+}
+
+export function About() {
+  const { net } = useApp();
+  const through = (d?: string) => d && new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return (
+    <>
+      <PageHead title="About JC Transit" />
+      <div class="prose">
+        <p>JC Transit puts the ways between Jersey City and New York on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail and the NJ Transit buses to Port Authority.</p>
+        <p>It's an unofficial app. It isn't run by or connected to PATH, the Port Authority, NJ Transit or NY Waterway. Check with them before a trip you can't miss.</p>
+        <h2>What's live</h2>
+        <ul>
+          <li><strong>PATH:</strong> live countdowns from the Port Authority. PATH doesn't publish where trains are, so the trains on the map are estimated from those countdowns.</li>
+          <li><strong>Ferries:</strong> live boat positions and predicted times from NY Waterway.</li>
+          <li><strong>Light rail and buses:</strong> scheduled times only.</li>
+        </ul>
+        <p>A green time with a dot is live. A black time is from the schedule.</p>
+        <h2>Schedules</h2>
+        {net ? <ul>{(["path", "ferry", "rail", "bus"] as const).map((m) => <li key={m}>{MODE_LABEL[m]} schedule runs through {through(net.feeds[m].through)}</li>)}</ul> : null}
+        <h2>Privacy</h2>
+        <p>There are no accounts, ads or trackers. Your device's location stays on your device. Saved stops, a place you pick and your map choices are kept in this browser only.</p>
+        <p>When you search for an address, the words you type go through our server to <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a>, a search service built on OpenStreetMap. Map tiles load from <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, which sees your IP address like any website.</p>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,27 @@
+# JC Transit
+
+Cloudflare Worker plus a Preact app. No keys, no database.
+
+## Commands
+- `npm run dev`: builds the client, then serves at http://localhost:8787. Restart it after a client build, or it serves an old file list and the page stays blank.
+- `npm run check`: lint, tests, types, build. Run before pushing.
+- `npm run data:build`: rebuilds the schedules from the agencies' downloads. `GTFS_DIR=<dir>` reads unzipped feeds instead.
+
+## Layout
+- `config/network.ts`: which routes the app covers, map area, river line. `config/live.ts`: API types.
+- `src/`: Worker. Serves `/api/live`, `/api/alerts` and `/api/places`. Everything else is a static file.
+- `scripts/build-data.mjs`: writes `client/data/*.json`. Don't edit those by hand.
+- `client/lib/engine.ts`: merges live data into the schedule. `planner.ts`: trips. `trains.ts`: PATH positions.
+- `test/fixtures/`: real recorded feed replies.
+
+## Things to know
+- Departures and trips are computed in the browser, which keeps the Worker nearly free to run.
+- PATH publishes countdowns, not positions. Trains on the map are estimates and must stay labeled that way.
+- Only show a time as live when a live feed says so. If a feed fails, say so and show the schedule.
+- The ferry company renumbers trips when it republishes. `matchFerries` handles that.
+- NJ Transit live data needs an approved developer account, so rail and bus are schedule only.
+- Schedules run out. `client/data/transit.json` holds the last day for each agency, and the weekly workflow opens a PR with new ones.
+
+## Rules
+- Never merge or delete without the owner's OK. Squash-merge only.
+- Real copy only. No fares: they change and we have no feed for them.

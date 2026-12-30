@@ -1,2 +1,22 @@
-# jctransit
-JC Transit: live Jersey City &lt;-> NYC transit (PATH, NJ Transit, ferries). jctransit.dcldev.com
+# JC Transit
+
+Live Jersey City <-> New York transit on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail and the NJ Transit buses that cross the Hudson. https://jctransit.dcldev.com
+
+| Service | Times | On the map |
+| --- | --- | --- |
+| PATH | Live station signs, then schedule | Trains, estimated from the signs |
+| Ferry | Live boat predictions, then schedule | Boats, live |
+| Light rail | Schedule | Stops |
+| Bus 119, 123, 125, 126 | Schedule | Stops |
+
+NJ Transit only shares live positions with approved developer accounts, so light rail and buses are labeled as scheduled.
+
+## Run it
+
+```sh
+npm ci
+npm run dev      # http://localhost:8787, no keys needed
+npm run check    # lint, tests, types and build
+```
+
+`npm run data:build` downloads the agencies' schedules again. `npm run deploy` publishes to Cloudflare.
