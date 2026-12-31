@@ -22,12 +22,13 @@ export function About() {
     <>
       <PageHead title="About JC Transit" />
       <div class="prose">
-        <p>JC Transit puts the ways between Jersey City and New York on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail, the NJ Transit buses to Port Authority, and the busiest local buses that connect to PATH and the ferries.</p>
-        <p>It's an unofficial app. It isn't run by or connected to PATH, the Port Authority, NJ Transit or NY Waterway. Check with them before a trip you can't miss.</p>
+        <p>JC Transit puts the ways between Jersey City and New York on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail, the NJ Transit buses to Port Authority, and the busiest local buses that connect to PATH and the ferries. It also shows when Citi Bike is a quicker way to PATH than walking.</p>
+        <p>It's an unofficial app. It isn't run by or connected to PATH, the Port Authority, NJ Transit, NY Waterway or Citi Bike. Check with them before a trip you can't miss.</p>
         <h2>What's live</h2>
         <ul>
           <li><strong>PATH:</strong> live countdowns from the Port Authority. PATH doesn't publish where trains are, so the trains on the map are estimated from those countdowns.</li>
           <li><strong>Ferries:</strong> live boat positions and predicted times from NY Waterway.</li>
+          <li><strong>Citi Bike:</strong> bikes and open docks in Jersey City and Hoboken, updated about once a minute. Ride times are estimates.</li>
           <li><strong>Light rail and buses:</strong> scheduled times only.</li>
         </ul>
         <p>A green time with a dot is live. A black time is from the schedule.</p>

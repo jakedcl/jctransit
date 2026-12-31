@@ -1,4 +1,4 @@
-import type { Alert, Boat, FerryTrip, PathTrain, Place } from "../config/live.ts";
+import type { Alert, BikeData, Boat, FerryTrip, PathTrain, Place } from "../config/live.ts";
 import { AREA, BUS_ROUTES, FERRY_ROUTES } from "../config/network.ts";
 import type { RtFeed } from "./gtfs-rt.ts";
 
@@ -155,6 +155,27 @@ export function parseNjtAlerts(xml: string, mode: "rail" | "bus"): Alert[] {
     else byText.set(a.text, { ...((a.at ?? 0) > (same.at ?? 0) ? a : same), routes: [...new Set([...same.routes, ...a.routes])] });
   }
   return [...byText.values()];
+}
+
+const DOCK_STALE_S = 3600;
+
+type DockStatus = {
+  station_id: string; num_bikes_available: number; num_ebikes_available?: number; num_docks_available: number;
+  is_installed: number; is_renting: number; is_returning: number; last_reported: number;
+};
+
+/** Live counts for the docks the app shows. A dock that is out of service or has gone quiet is left out. */
+export function parseBikes(json: { last_updated?: number; data?: { stations?: DockStatus[] } }, ids: Set<string>): BikeData {
+  const { last_updated: updated, data } = json;
+  if (!updated || !Array.isArray(data?.stations)) throw new Error("Unexpected Citi Bike reply");
+  const docks: BikeData["docks"] = {};
+  for (const s of data.stations) {
+    if (!ids.has(s.station_id) || !s.is_installed || updated - s.last_reported > DOCK_STALE_S) continue;
+    docks[s.station_id] = [
+      s.is_renting ? s.num_bikes_available : 0, s.is_renting ? (s.num_ebikes_available ?? 0) : 0, s.is_returning ? s.num_docks_available : 0,
+    ];
+  }
+  return { at: updated * 1000, docks };
 }
 
 type Photon = {

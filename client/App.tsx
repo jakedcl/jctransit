@@ -1,8 +1,8 @@
-import { MODE_LABEL, type Mode } from "@config/network";
+import { LAYER_LABEL, type Layer } from "@config/network";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentType } from "preact";
 import { Link, Route, Switch, useLocation } from "wouter";
-import { Icon, ModeIcon } from "./components/Icons";
+import { BikeIcon, Icon, ModeIcon } from "./components/Icons";
 import { Notice } from "./components/parts";
 import { StoreProvider, useApp } from "./lib/store";
 import { mountMapPanel } from "./shell/map-panel/map-panel.mjs";
@@ -13,17 +13,17 @@ import { Plan } from "./views/Plan";
 import { RouteView } from "./views/RouteView";
 import { StopView } from "./views/StopView";
 
-const MODES: Mode[] = ["path", "ferry", "rail", "bus"];
+const LAYERS: Layer[] = ["path", "ferry", "rail", "bus", "bike"];
 
 function Layers({ onClose }: { onClose: () => void }) {
-  const { hidden, toggleMode } = useApp();
+  const { hidden, toggleLayer } = useApp();
   return (
     <div class="layers">
       <div class="section-head"><h2>Show</h2><button type="button" class="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button></div>
-      {MODES.map((m) => (
+      {LAYERS.map((m) => (
         <label key={m} class="layers__row">
-          <ModeIcon mode={m} /><span>{MODE_LABEL[m]}</span>
-          <input type="checkbox" role="switch" checked={!hidden.includes(m)} onChange={() => toggleMode(m)} />
+          {m === "bike" ? <BikeIcon /> : <ModeIcon mode={m} />}<span>{LAYER_LABEL[m]}</span>
+          <input type="checkbox" role="switch" checked={!hidden.includes(m)} onChange={() => toggleLayer(m)} />
         </label>
       ))}
     </div>

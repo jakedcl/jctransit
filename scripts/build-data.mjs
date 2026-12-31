@@ -1,6 +1,7 @@
 /**
  * Downloads the public GTFS schedules and writes client/data/transit.json (stops, routes,
- * trips) and client/data/shapes.json (map lines). Run: npm run data:build
+ * trips), client/data/shapes.json (map lines) and client/data/docks.json (Citi Bike docks).
+ * Run: npm run data:build
  * GTFS_DIR=<dir> reads already-unzipped feeds from <dir>/{path,njtrail,njtbus,nyw} instead.
  */
 import { execFileSync } from "node:child_process";
@@ -240,6 +241,21 @@ async function addShapes(dir, mode, shapeUse, tolerance) {
   }
 }
 
+/** Jersey City and Hoboken docks as [id, name, lat, lon]. Live counts come from the Worker. */
+async function bikeDocks() {
+  const res = await fetch("https://gbfs.lyft.com/gbfs/1.1/bkn/en/station_information.json");
+  if (!res.ok) throw new Error(`Citi Bike returned ${res.status}`);
+  const docks = (await res.json()).data.stations
+    // Their short names start with JC or HB. New York's are numbers.
+    .filter((s) => /^(JC|HB)/.test(s.short_name))
+    .map((s) => [s.station_id, s.name.trim(), Number(s.lat.toFixed(5)), Number(s.lon.toFixed(5))])
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  if (docks.length < 50) throw new Error(`Only ${docks.length} Citi Bike docks; expected at least 50`);
+  console.log(`bikes: ${docks.length} docks`);
+  return docks;
+}
+
+const docks = await bikeDocks();
 const { dir, done } = await fetchFeeds();
 
 await addFeed({
@@ -344,3 +360,4 @@ if (Object.keys(net.stops).some((id) => id.endsWith("undefined"))) throw new Err
 const out = { firstDate: compact(DATES[0]), feeds, ...net };
 writeFileSync(join(ROOT, "client/data/transit.json"), JSON.stringify(out));
 writeFileSync(join(ROOT, "client/data/shapes.json"), JSON.stringify(shapes));
+writeFileSync(join(ROOT, "client/data/docks.json"), JSON.stringify(docks));

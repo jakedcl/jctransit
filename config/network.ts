@@ -1,6 +1,8 @@
 /** What the app covers. The build script, Worker and client all read this file. */
 
 export type Mode = "path" | "ferry" | "rail" | "bus";
+/** Everything the layers button can hide. */
+export type Layer = Mode | "bike";
 export type Side = "nj" | "ny";
 export type Direction = Side | "local";
 
@@ -10,6 +12,8 @@ export const MODE_LABEL: Record<Mode, string> = {
   rail: "Light Rail",
   bus: "Bus",
 };
+
+export const LAYER_LABEL: Record<Layer, string> = { ...MODE_LABEL, bike: "Citi Bike" };
 
 export const TIME_ZONE = "America/New_York";
 

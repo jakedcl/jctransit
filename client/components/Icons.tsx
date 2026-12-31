@@ -38,3 +38,12 @@ export function ModeIcon({ mode, size = 20 }: { mode: Mode; size?: number }) {
     </svg>
   );
 }
+
+export function BikeIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M6 19a3.8 3.8 0 1 0 0-7.6A3.8 3.8 0 0 0 6 19Zm12 0a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6ZM6 15.2l3.2-6.7h6.3L12 15.2H6Zm12 0L14.8 6H17M8 8.5h2.5" />
+    </svg>
+  );
+}

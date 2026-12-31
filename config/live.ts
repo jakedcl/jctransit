@@ -25,6 +25,8 @@ export type Boat = {
   trip: string | null;
   at: number;
 };
+/** The Worker's /api/bikes reply: [bikes, how many of them are electric, open docks] by dock id. */
+export type BikeData = { at: number; docks: Record<string, [bikes: number, electric: number, spaces: number]> };
 /** A feed that failed is null, so the app can say so instead of showing nothing. */
 export type LiveData = {
   at: number;

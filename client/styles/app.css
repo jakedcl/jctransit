@@ -86,6 +86,11 @@ svg { display: block; flex: none; }
 .group__sign { font-weight: 600; overflow-wrap: break-word; }
 .group__times { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .group__rest { color: var(--muted); font-size: 13px; line-height: 17px; white-space: nowrap; }
+.bike__total { flex: none; padding-right: 10px; white-space: nowrap; }
+.bike__total b { font-size: 26px; line-height: 28px; }
+.bike__total small { font-size: 13px; font-weight: 600; }
+.bike__count { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
+.bike__note { padding: 0 14px 12px; }
 .badge { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 54px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 
 .when { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }

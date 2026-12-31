@@ -67,7 +67,7 @@ const text = (tag: string, value: string) => {
 };
 
 export default function MapView() {
-  const { net, live, place, hidden } = useApp();
+  const { net, live, place, hidden, bikes } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const [ready, setReady] = useState(false);
@@ -141,7 +141,7 @@ export default function MapView() {
         })),
       },
     });
-    for (const id of ["vehicles", "me", "trip"]) m.addSource(id, { type: "geojson", data: EMPTY });
+    for (const id of ["vehicles", "me", "trip", "bikes"]) m.addSource(id, { type: "geojson", data: EMPTY });
 
     const line = (mode: Mode, width: ExpressionSpecification, extra = {}, minzoom = 0) => {
       const filter: FilterSpecification = ["==", ["get", "mode"], mode];
@@ -164,6 +164,15 @@ export default function MapView() {
     m.addLayer({
       id: "trip-walk", type: "line", source: "trip", filter: ["==", ["get", "kind"], "walk"], layout: { "line-cap": "round" },
       paint: { "line-color": "#14284b", "line-width": 4, "line-dasharray": [0.1, 1.8] },
+    });
+    m.addLayer({
+      id: "bikes", type: "circle", source: "bikes", minzoom: 13.5,
+      paint: { "circle-radius": zoomed(13.5, 5, 16, 11), "circle-color": ["case", [">", ["get", "bikes"], 0], "#5b3fa8", "#8b8796"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 },
+    });
+    m.addLayer({
+      id: "bikes-count", type: "symbol", source: "bikes", minzoom: 14.5,
+      layout: { "text-field": ["to-string", ["get", "bikes"]], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-allow-overlap": true, "text-ignore-placement": true },
+      paint: { "text-color": "#ffffff" },
     });
     const isBus: ExpressionSpecification = ["==", ["get", "mode"], "bus"];
     m.addLayer({
@@ -217,10 +226,18 @@ export default function MapView() {
       popup.remove();
       const stop = near(["stops-main", "stops-bus"], 14);
       if (stop) return goRef.current(`/stop/${stop.properties.id}`);
+      const bike = near(["bikes"], 10);
+      if (bike) {
+        const { name, bikes, electric, spaces } = bike.properties;
+        const body = document.createElement("div");
+        body.append(text("strong", name), text("div", `Bikes: ${bikes} (${electric} electric)`), text("div", `Open docks: ${spaces}`), text("small", "Citi Bike"));
+        popup.setLngLat((bike.geometry as GeoJSON.Point).coordinates as [number, number]).setDOMContent(body).addTo(m);
+        return;
+      }
       const route = near(LINES, 6);
       if (route) goRef.current(`/route/${route.properties.route}`);
     });
-    for (const layer of ["vehicles", "stops-main", "stops-bus", ...LINES]) {
+    for (const layer of ["vehicles", "stops-main", "stops-bus", "bikes", ...LINES]) {
       m.on("mouseenter", layer, () => { m.getCanvas().style.cursor = "pointer"; });
       m.on("mouseleave", layer, () => { m.getCanvas().style.cursor = ""; });
     }
@@ -268,6 +285,14 @@ export default function MapView() {
     const timer = setInterval(draw, 1000);
     return () => clearInterval(timer);
   }, [drawnUp, live, hidden, routeId]);
+
+  useEffect(() => {
+    if (!drawnUp) return;
+    (map.current?.getSource("bikes") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: (hidden.includes("bike") ? [] : bikes ?? []).map(({ lat, lon, ...d }) => ({ type: "Feature", properties: d, geometry: { type: "Point", coordinates: [lon, lat] } })),
+    });
+  }, [drawnUp, bikes, hidden]);
 
   // Which services show, and which line or stop is picked.
   useEffect(() => {

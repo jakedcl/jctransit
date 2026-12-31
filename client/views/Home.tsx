@@ -1,8 +1,10 @@
 import type { Side } from "@config/network";
 import { useMemo } from "preact/hooks";
 import { Link } from "wouter";
+import { BikeCard } from "../components/BikeCard";
 import { Icon } from "../components/Icons";
 import { DirectionTabs, groupDepartures, Notice, StopCard } from "../components/parts";
+import { bikeToPath } from "../lib/bikes";
 import { departures, type Departure } from "../lib/engine";
 import { walkMinutes, type Point } from "../lib/geo";
 import { connectionAfter, headsToNewYork, nearest, servesDirection, type Net, type Stop } from "../lib/net";
@@ -35,7 +37,7 @@ function lineKey(net: Net, stop: Stop, d: Departure): string {
 }
 
 export function Home() {
-  const { net, now, live, place, side, direction, setDirection, locate, findMe, saved, hidden, alerts } = useApp();
+  const { net, now, live, place, side, direction, setDirection, locate, findMe, saved, hidden, alerts, bikes, bikesAt, bikesFailed } = useApp();
   const crossing = direction !== side;
 
   const { cards, savedCards } = useMemo(() => {
@@ -69,7 +71,13 @@ export function Home() {
     return { cards, savedCards };
   }, [net, live, now, place, side, direction, crossing, saved, hidden]);
 
+  const biking = crossing && side === "nj" && !hidden.includes("bike");
+  const bike = useMemo(() => (net && bikes && biking ? bikeToPath(net, bikes, place) : null), [net, bikes, biking, place]);
+
   if (!net) return null;
+  // Sits just above the PATH station it leads to.
+  const bikeAt = bike ? cards.findIndex((c) => c.stop.id === bike.station.id) : -1;
+  const bikeCard = bike && bikesAt ? <BikeCard key="bike" trip={bike} at={bikesAt} /> : null;
   const alertCount = alerts?.alerts.length ?? 0;
   const pathAlert = alerts?.alerts.find((a) => a.mode === "path" && !hidden.includes("path"));
 
@@ -100,7 +108,9 @@ export function Home() {
             </button>
           ) : null}
         </div>
-        {cards.map((c) => <StopCard key={c.stop.id} {...c} now={now} />)}
+        {cards.map((c, i) => <>{i === bikeAt ? bikeCard : null}<StopCard key={c.stop.id} {...c} now={now} /></>)}
+        {bikeAt < 0 ? bikeCard : null}
+        {biking && bikesFailed && place.kind !== "default" ? <p class="muted">Citi Bike counts aren't loading right now.</p> : null}
         {!cards.length ? (
           <div class="empty">
             <strong>Nothing leaving nearby</strong>
@@ -110,7 +120,7 @@ export function Home() {
         ) : null}
       </section>
       <footer class="foot">
-        <p>Unofficial app. Not run by PATH, NJ Transit or NY Waterway.</p>
+        <p>Unofficial app. Not run by PATH, NJ Transit, NY Waterway or Citi Bike.</p>
         <Link class="link" href="/about">About and privacy</Link>
       </footer>
     </>
