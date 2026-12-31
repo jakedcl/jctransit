@@ -3,7 +3,8 @@ import { sideOf } from "@config/network";
 import { describe, expect, test } from "vitest";
 import { bikeToPath, type Dock } from "../client/lib/bikes";
 import { arrivalAt, departures, indexLive } from "../client/lib/engine";
-import { buildNet, connectionAfter, headsToNewYork, type RawNet } from "../client/lib/net";
+import transit from "../client/data/transit.json";
+import { buildNet, connectionAfter, headsToNewYork, localConnection, type RawNet } from "../client/lib/net";
 import { headingNear } from "../client/lib/geo";
 import { plan } from "../client/lib/planner";
 import { dayStart, fromInput, toInput } from "../client/lib/time";
@@ -136,6 +137,16 @@ describe("local buses", () => {
     const rider = { lat: 40.716, lon: -74.048 };
     expect(headsToNewYork(local, rider, newark)).toBe(false);
     expect(headsToNewYork(local, rider, local.stops.get("path-EXP")!)).toBe(true);
+  });
+  test("drop a local ride that keeps going past PATH into New Jersey", () => {
+    const rider = { lat: 40.71651, lon: -74.04888 };
+    const net = buildNet(transit as RawNet);
+    const p = net.patterns.find((x) => x.route === "HBLR" && x.sign === "West Side Av");
+    const idx = p!.stops.findIndex((id) => net.stops.get(id)!.name === "Harsimus Cove");
+    expect(localConnection(net, rider, "ny", p!, idx)).toBeUndefined();
+    const towardPath = net.patterns.find((x) => x.route === "HBLR" && x.sign === "Hoboken Terminal");
+    const board = towardPath!.stops.findIndex((id) => net.stops.get(id)!.name === "Jersey Av");
+    expect(localConnection(net, rider, "ny", towardPath!, board)?.name).toBe("Exchange Place");
   });
   test("connect to PATH in the planner", () => {
     const { trips } = plan(local, null, { lat: 40.7197, lon: -74.0725 }, { lat: 40.7127, lon: -74.0119 }, at(980));

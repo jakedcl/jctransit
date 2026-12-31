@@ -38,16 +38,27 @@ export const mapStyle: StyleSpecification = {
       layout: { "symbol-placement": "line", "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 14, 10, 17, 13] },
       paint: { "text-color": COLOR.name, "text-halo-color": COLOR.halo, "text-halo-width": 1.3 },
     },
-    {
-      id: "area-name", type: "symbol", source: TILES, "source-layer": "place", minzoom: 12.8,
-      filter: classIs("suburb", "neighbourhood", "quarter"),
-      layout: { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 11.5, "text-max-width": 7, "text-padding": 12 },
-      paint: { "text-color": COLOR.name, "text-halo-color": COLOR.halo, "text-halo-width": 1.5 },
-    },
-    {
-      id: "city-name", type: "symbol", source: TILES, "source-layer": "place", maxzoom: 14.5, filter: classIs("city", "town"),
-      layout: { "text-field": name, "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 14, 17], "text-letter-spacing": 0.04, "text-max-width": 8 },
-      paint: { "text-color": COLOR.city, "text-halo-color": COLOR.halo, "text-halo-width": 1.6 },
-    },
   ],
 };
+
+/** Drawn above vehicles and stop markers so neighborhood names stay readable. */
+export const placeLabelLayers: LayerSpecification[] = [
+  {
+    id: "area-name", type: "symbol", source: TILES, "source-layer": "place", minzoom: 12.8,
+    filter: classIs("suburb", "neighbourhood", "quarter"),
+    layout: {
+      "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 11.5, "text-max-width": 7, "text-padding": 12,
+      "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.25, "text-justify": "auto",
+    },
+    paint: { "text-color": COLOR.name, "text-halo-color": COLOR.halo, "text-halo-width": 1.5 },
+  },
+  {
+    id: "city-name", type: "symbol", source: TILES, "source-layer": "place", maxzoom: 14.5, filter: classIs("city", "town"),
+    layout: {
+      "text-field": name, "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 14, 17],
+      "text-letter-spacing": 0.04, "text-max-width": 8, "text-padding": 14,
+      "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.3, "text-justify": "auto",
+    },
+    paint: { "text-color": COLOR.city, "text-halo-color": COLOR.halo, "text-halo-width": 1.6 },
+  },
+];

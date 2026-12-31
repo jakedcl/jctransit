@@ -7,7 +7,7 @@ import { DirectionTabs, groupDepartures, Notice, StopCard } from "../components/
 import { bikeToPath } from "../lib/bikes";
 import { departures, type Departure } from "../lib/engine";
 import { type Point } from "../lib/geo";
-import { connectionAfter, headsToNewYork, nearest, servesDirection, type Net, type Stop } from "../lib/net";
+import { connectionAfter, localConnection, nearest, servesDirection, type Net, type Stop } from "../lib/net";
 import type { LiveIndex } from "../lib/engine";
 import { useApp } from "../lib/store";
 
@@ -23,11 +23,10 @@ function groupsAt(net: Net, live: LiveIndex | null, stop: Stop, dir: Side, now: 
   );
 }
 
-/** Light rail and local buses stay in New Jersey, so toward New York they only help if they reach PATH or a ferry. */
+/** Light rail and local buses stay in New Jersey, so crossing trips only list rides that reach PATH or a ferry the right way. */
 function helps(net: Net, from: Point, dir: Side, d: Departure): boolean {
   if (d.pattern.dir !== "local") return true;
-  const connection = connectionAfter(net, d.pattern, d.index);
-  return dir === "ny" && connection !== undefined && headsToNewYork(net, from, connection);
+  return localConnection(net, from, dir, d.pattern, d.index) !== undefined;
 }
 
 /** One line going one useful way. Local buses run both ways under one direction, so go by where they connect. */
