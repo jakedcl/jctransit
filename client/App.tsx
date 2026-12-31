@@ -2,6 +2,7 @@ import { LAYER_LABEL, type Layer } from "@config/network";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentType } from "preact";
 import { Link, Route, Switch, useLocation } from "wouter";
+import { LocationMenu, SpotPicker } from "./components/LocationMenu";
 import { BikeIcon, Icon, ModeIcon } from "./components/Icons";
 import { Notice } from "./components/parts";
 import { StoreProvider, useApp } from "./lib/store";
@@ -31,12 +32,11 @@ function Layers({ onClose }: { onClose: () => void }) {
 }
 
 function Shell() {
-  const { net, netFailed, loadNet, live, liveFailed, liveLoading, refresh, locate, findMe } = useApp();
+  const { net, netFailed, loadNet, live, liveFailed, liveLoading, refresh, locate, menu, setMenu, picking, setPicking } = useApp();
   const shell = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const panel = useRef<ReturnType<typeof mountMapPanel> | null>(null);
   const [path, go] = useLocation();
-  const [layers, setLayers] = useState(false);
   // The list shows first; the map (a much bigger download) follows.
   const [MapView, setMapView] = useState<ComponentType | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
@@ -49,10 +49,17 @@ function Shell() {
   const first = useRef(true);
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    setLayers(false);
+    setMenu(null);
+    setPicking(null);
     body.current?.scrollTo(0, 0);
     panel.current?.setSnap("half");
   }, [path]);
+
+  useEffect(() => {
+    if (!menu && !picking) return;
+    body.current?.scrollTo(0, 0);
+    panel.current?.setSnap("half");
+  }, [menu, Boolean(picking)]);
 
   const partial = live && (!live.data.path || !live.data.ferry)
     ? [!live.data.path && "PATH", !live.data.ferry && "ferry"].filter(Boolean).join(" and ") : "";
@@ -72,19 +79,20 @@ function Shell() {
           </div>
           <div class="chrome__tools">
             <button type="button" class="search" onClick={() => { panel.current?.setSnap("full"); go("/plan"); }}><Icon name="search" />Where to?</button>
-            <button type="button" class="chrome__button" aria-label="Use my location" aria-busy={locate === "finding"} onClick={() => { findMe(); go("/"); }}><Icon name="locate" /></button>
-            <button type="button" class="chrome__button" aria-label="Choose services" aria-expanded={layers} onClick={() => { setLayers(!layers); panel.current?.setSnap("half"); body.current?.scrollTo(0, 0); }}><Icon name="layers" /></button>
+            <button type="button" class="chrome__button" aria-label="Location options" aria-expanded={menu === "location"} aria-busy={locate === "finding"} onClick={() => { setPicking(null); setMenu(menu === "location" ? null : "location"); }}><Icon name="locate" /></button>
+            <button type="button" class="chrome__button" aria-label="Choose services" aria-expanded={menu === "layers"} onClick={() => { setPicking(null); setMenu(menu === "layers" ? null : "layers"); }}><Icon name="layers" /></button>
           </div>
         </header>
         <div class="body" data-panel-body id="panel-body" ref={body}>
-          {layers ? <Layers onClose={() => setLayers(false)} /> : null}
+          {menu === "layers" ? <Layers onClose={() => setMenu(null)} /> : null}
+          {menu === "location" ? <LocationMenu /> : null}
           {liveFailed ? <Notice action={<button type="button" class="link" onClick={() => void refresh()}>Try again</button>}>Live times aren't loading. Showing the schedule.</Notice> : null}
           {partial ? <Notice>Live {partial} times are down right now. Showing the schedule.</Notice> : null}
           {netFailed ? (
             <div class="empty"><strong>Schedules didn't load</strong><p>Check your connection and try again.</p><button type="button" class="button" onClick={loadNet}>Try again</button></div>
           ) : !net ? (
             <div aria-busy="true" aria-label="Loading departures">{[0, 1, 2].map((i) => <div key={i} class="card skeleton" />)}</div>
-          ) : (
+          ) : picking ? <SpotPicker spot={picking} /> : (
             <Switch>
               <Route path="/" component={Home} />
               <Route path="/stop/:id">{(p) => <StopView key={p.id} id={p.id} />}</Route>

@@ -9,6 +9,8 @@ const PATHS = {
   alert: "M12 4.5 3.5 19h17L12 4.5Zm0 5.5v4m0 2.6v.1",
   swap: "M8 4v15m0 0-3.5-3.5M8 19l3.5-3.5M16 20V5m0 0-3.5 3.5M16 5l3.5 3.5",
   walk: "M12.5 5.5a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4ZM12 8.5 10.5 14l3.5 3 1 5M10.5 14 9 18l-2.5 4M12 8.5l-3.5 2L7.5 14M12 8.5l2 3 3 1.3",
+  pin: "M12 21s6.5-6 6.5-11a6.5 6.5 0 1 0-13 0c0 5 6.5 11 6.5 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+  check: "m5 12.5 4.5 4.5L19 7.5",
   star: "m12 4 2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L12 16.4l-5 2.7 1.1-5.5L4 9.8l5.6-.7L12 4Z",
   close: "m6 6 12 12M18 6 6 18",
   refresh: "M19 12a7 7 0 1 1-2.1-5M19 4v4h-4",
@@ -39,11 +41,12 @@ export function ModeIcon({ mode, size = 20 }: { mode: Mode; size?: number }) {
   );
 }
 
+export const BIKE_GLYPH = "M6 19a3.8 3.8 0 1 0 0-7.6A3.8 3.8 0 0 0 6 19Zm12 0a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6ZM6 15.2l3.2-6.7h6.3L12 15.2H6Zm12 0L14.8 6H17M8 8.5h2.5";
 export function BikeIcon({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M6 19a3.8 3.8 0 1 0 0-7.6A3.8 3.8 0 0 0 6 19Zm12 0a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6ZM6 15.2l3.2-6.7h6.3L12 15.2H6Zm12 0L14.8 6H17M8 8.5h2.5" />
+      <path d={BIKE_GLYPH} />
     </svg>
   );
 }

@@ -21,6 +21,8 @@ Cloudflare Worker plus a Preact app. No keys, no database.
 - The ferry company renumbers trips when it republishes. `matchFerries` handles that.
 - NJ Transit live data needs an approved developer account, so rail and bus are schedule only.
 - Local buses and light rail never cross the river. Toward New York, the home list shows them only when they reach a PATH station or ferry dock without backtracking (`connectionAfter`, `headsToNewYork`).
+- The planner adds a bike ride at the New Jersey end of a trip when it beats walking (`bikeRide`). Only for trips leaving now, because it needs live dock counts.
+- A location set by hand is `pinned`: it survives reloads and wins over GPS until the rider taps "Use my location".
 - Citi Bike dock names and places are in `client/data/docks.json`, rebuilt with the schedules. The Worker reads only the live counts, because the full dock list takes too long to parse on the free plan.
 - Schedules run out. `client/data/transit.json` holds the last day for each agency, and the weekly workflow opens a PR with new ones.
 

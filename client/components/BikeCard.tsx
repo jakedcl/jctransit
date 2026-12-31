@@ -1,32 +1,48 @@
-import type { BikeTrip } from "../lib/bikes";
+import { Link } from "wouter";
+import type { BikeRide, BikeTrip } from "../lib/bikes";
+import type { Departure } from "../lib/engine";
 import { clock } from "../lib/time";
-import { BikeIcon } from "./Icons";
+import { BikeIcon, Icon } from "./Icons";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function BikeCard({ trip, at }: { trip: BikeTrip; at: number }) {
-  const { from, to, station } = trip;
+export function BikeBadge() {
+  return <span class="badge badge--bike"><BikeIcon size={18} />Citi Bike</span>;
+}
+
+/** The three parts of a bike ride, in order, with what's at each dock now. */
+export function BikeSteps({ ride, end }: { ride: BikeRide; end: string }) {
+  const { from, to } = ride;
+  return (
+    <>
+      <li><Icon name="walk" size={20} /><span>Walk {ride.walkTo} min to the <strong>{from.name}</strong> dock<br />
+        <span class="muted">{count(from.bikes, "bike", "bikes")} there now{from.electric ? `, ${from.electric} electric` : ""}</span></span></li>
+      <li><BikeIcon /><span>Ride {ride.ride} min to the <strong>{to.name}</strong> dock<br />
+        <span class="muted">{count(to.spaces, "open spot", "open spots")} to park it now</span></span></li>
+      <li><Icon name="walk" size={20} /><span>Walk {ride.walkFrom} min to {end}</span></li>
+    </>
+  );
+}
+
+/** Biking to PATH from here, and the trains it would catch. */
+export function BikeCard({ trip, at, trains }: { trip: BikeTrip; at: number; trains: Departure[] }) {
   return (
     <article class="card">
       <header class="card__head">
         <div class="card__title">
           <span class="card__mode"><BikeIcon /></span>
           <span class="card__names">
-            <strong>Bike to {station.name} PATH</strong>
-            <span class="muted">Citi Bike · {trip.walkOnly} min if you walk</span>
+            <strong>Citi Bike to {trip.station.name} PATH</strong>
+            <span class="muted">{trip.total} min in all, {trip.walkOnly} min on foot</span>
           </span>
         </div>
-        <span class="bike__total"><b>{trip.total}</b> <small>min</small></span>
       </header>
-      <div class="row">
-        <span class="row__text"><span>Pick up at <strong>{from.name}</strong></span><span class="muted">{trip.walkTo} min walk</span></span>
-        <span class="bike__count"><b>{count(from.bikes, "bike", "bikes")}</b>{from.electric ? <span class="muted">{from.electric} electric</span> : null}</span>
-      </div>
-      <div class="row">
-        <span class="row__text"><span>Drop off at <strong>{to.name}</strong></span><span class="muted">{trip.ride} min ride, {trip.walkFrom} min walk</span></span>
-        <span class="bike__count"><b>{count(to.spaces, "open dock", "open docks")}</b></span>
-      </div>
-      <p class="bike__note muted">Counts from {clock(at)}. Ride times are estimates.</p>
+      <ol class="steps"><BikeSteps ride={trip} end="the station" /></ol>
+      {trains.length ? (
+        <p class="bike__trains">Leave now to catch the {trains.map((d, i) => <>{i ? " or the " : ""}<strong>{clock(d.at)}</strong> to {d.pattern.sign}</>)}.</p>
+      ) : null}
+      <p class="bike__note muted">Unlock bikes in the Citi Bike app. Counts from {clock(at)}; ride times are estimates.</p>
+      <Link class="bike__plan link" href="/plan">Plan a whole trip<Icon name="next" size={18} /></Link>
     </article>
   );
 }

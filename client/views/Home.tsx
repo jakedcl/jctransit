@@ -37,7 +37,7 @@ function lineKey(net: Net, stop: Stop, d: Departure): string {
 }
 
 export function Home() {
-  const { net, now, live, place, side, direction, setDirection, locate, findMe, saved, hidden, alerts, bikes, bikesAt, bikesFailed } = useApp();
+  const { net, now, live, place, side, direction, setDirection, locate, findMe, saved, hidden, alerts, bikes, bikesAt, bikesFailed, setMenu } = useApp();
   const crossing = direction !== side;
 
   const { cards, savedCards } = useMemo(() => {
@@ -74,10 +74,18 @@ export function Home() {
   const biking = crossing && side === "nj" && !hidden.includes("bike");
   const bike = useMemo(() => (net && bikes && biking ? bikeToPath(net, bikes, place) : null), [net, bikes, biking, place]);
 
+  // The next train each way that a rider leaving now by bike would make.
+  const trains = useMemo(() => {
+    if (!net || !bike) return [];
+    const ready = now + (bike.total + 1) * 60_000;
+    return groupDepartures(departures(net, live, bike.station.id, ready, ready + 45 * 60_000).filter((d) => !d.canceled && d.pattern.dir === "ny"))
+      .map(([d]) => d).sort((a, b) => a.at - b.at).slice(0, 2);
+  }, [net, live, bike, now]);
+
   if (!net) return null;
   // Sits just above the PATH station it leads to.
   const bikeAt = bike ? cards.findIndex((c) => c.stop.id === bike.station.id) : -1;
-  const bikeCard = bike && bikesAt ? <BikeCard key="bike" trip={bike} at={bikesAt} /> : null;
+  const bikeCard = bike && bikesAt ? <BikeCard key="bike" trip={bike} at={bikesAt} trains={trains} /> : null;
   const alertCount = alerts?.alerts.length ?? 0;
   const pathAlert = alerts?.alerts.find((a) => a.mode === "path" && !hidden.includes("path"));
 
@@ -102,7 +110,9 @@ export function Home() {
       <section>
         <div class="section-head">
           <h2>{!crossing ? (direction === "nj" ? "Leaving New York" : "Leaving New Jersey") : place.kind === "gps" ? "Near you" : `Near ${place.label}`}</h2>
-          {place.kind !== "gps" && crossing ? (
+          {crossing && place.kind !== "default" ? (
+            <button type="button" class="link" onClick={() => setMenu("location")}>Change</button>
+          ) : crossing ? (
             <button type="button" class="link" disabled={locate === "finding"} onClick={() => findMe()}>
               {locate === "finding" ? "Finding you…" : "Use my location"}
             </button>

@@ -8,7 +8,10 @@ import { indexLive, type LiveIndex } from "./engine";
 import type { Point } from "./geo";
 import { buildNet, type Net } from "./net";
 
-export type Place = Point & { label: string; kind: "gps" | "picked" | "default" };
+/** Pinned means the rider set it as their location, so it stays until they change it. */
+export type Place = Point & { label: string; kind: "gps" | "picked" | "default"; pinned?: boolean };
+export const PICKED_SPOT = "your picked spot";
+export const inArea = ({ lat, lon }: Point) => lat >= AREA.south && lat <= AREA.north && lon >= AREA.west && lon <= AREA.east;
 const LIVE_EVERY = 15_000;
 const ALERTS_EVERY = 90_000;
 const BIKES_EVERY = 60_000;
@@ -108,7 +111,7 @@ function useStore() {
     setPlaceState(p);
     setDirection(null);
     // The device's position is never stored.
-    if (p.kind === "picked") write("jct:place", p);
+    if (p.kind === "picked" && (p.pinned || !read<Place | null>("jct:place", null)?.pinned)) write("jct:place", p);
   }, []);
   const findMe = useCallback((quiet = false) => {
     if (!navigator.geolocation) return setLocate(quiet ? "idle" : "denied");
@@ -116,8 +119,10 @@ function useStore() {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const { latitude: lat, longitude: lon } = coords;
-        if (lat < AREA.south || lat > AREA.north || lon < AREA.west || lon > AREA.east) return setLocate(quiet ? "idle" : "far");
+        if (!inArea({ lat, lon })) return setLocate(quiet ? "idle" : "far");
         setLocate("idle");
+        // Asking for the device's position replaces a spot set by hand.
+        if (!quiet) write("jct:place", null);
         setPlace({ lat, lon, label: "your location", kind: "gps" });
       },
       () => setLocate(quiet ? "idle" : "denied"),
@@ -125,9 +130,14 @@ function useStore() {
     );
   }, [setPlace]);
   useEffect(() => {
+    if (read<Place | null>("jct:place", null)?.pinned) return;
     // Ask only after a tap. If the rider already said yes, use it right away.
     navigator.permissions?.query({ name: "geolocation" }).then((p) => p.state === "granted" && findMe(true), () => {});
   }, [findMe]);
+
+  const [menu, setMenu] = useState<"layers" | "location" | null>(null);
+  /** The spot under the pin while the rider picks a location on the map. */
+  const [picking, setPicking] = useState<Place | null>(null);
 
   const [saved, setSaved] = useState<string[]>(() => read("jct:saved", []));
   const toggleSaved = useCallback((id: string) => {
@@ -151,7 +161,8 @@ function useStore() {
     net, netFailed, loadNet, now, live: index, liveFailed: live.failed && !fresh, liveLoading: !live.data && !live.failed,
     refresh: live.load, alerts: alerts.data, alertsFailed: alerts.failed, place, setPlace, locate, findMe, side,
     direction: direction ?? (side === "nj" ? "ny" : "nj") as Side, setDirection, saved, toggleSaved, hidden, toggleLayer,
-    bikes, bikesAt: freshCounts?.at ?? null, bikesFailed: !freshCounts && (counts.failed || Boolean(counts.data)),
+    bikes, menu, setMenu, picking, setPicking,
+    bikesAt: freshCounts?.at ?? null, bikesFailed: !freshCounts && (counts.failed || Boolean(counts.data)),
   };
 }
 

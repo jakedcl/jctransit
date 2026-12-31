@@ -86,11 +86,10 @@ svg { display: block; flex: none; }
 .group__sign { font-weight: 600; overflow-wrap: break-word; }
 .group__times { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .group__rest { color: var(--muted); font-size: 13px; line-height: 17px; white-space: nowrap; }
-.bike__total { flex: none; padding-right: 10px; white-space: nowrap; }
-.bike__total b { font-size: 26px; line-height: 28px; }
-.bike__total small { font-size: 13px; font-weight: 600; }
-.bike__count { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
-.bike__note { padding: 0 14px 12px; }
+.badge--bike { background: #0067b1; color: #fff; }
+.bike__trains { padding: 10px 14px; border-top: 1px solid var(--line-soft); }
+.bike__note { padding: 0 14px 8px; }
+.bike__plan { padding: 0 14px 8px; min-height: 44px; }
 .badge { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 54px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 
 .when { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -127,7 +126,12 @@ svg { display: block; flex: none; }
 
 .layers { background: var(--bg); border: 1px solid var(--line-soft); border-radius: var(--r); padding: 6px 6px 6px 14px; }
 .layers__row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-right: 10px; cursor: pointer; }
-.layers__row span { flex: 1; font-weight: 600; }
+.layers__row span { flex: 1; font-weight: 600; display: flex; flex-direction: column; }
+button.layers__row { width: 100%; text-align: left; }
+button.layers__row svg:last-child { color: var(--accent); }
+.picker { display: flex; flex-direction: column; gap: 10px; }
+.picker__search { padding-right: 0; }
+.picker__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 input[role="switch"] { appearance: none; width: 44px; height: 26px; margin: 0; border-radius: 99px; background: #b8c0c9; position: relative; cursor: pointer; transition: background .15s; }
 input[role="switch"]::after { content: ""; position: absolute; inset: 3px auto auto 3px; width: 20px; height: 20px; border-radius: 99px; background: #fff; transition: transform .15s; }
 input[role="switch"]:checked { background: var(--accent); }

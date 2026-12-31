@@ -66,7 +66,7 @@ export function PlaceField({ label, value, onPick, autoFocus, placeholder }: {
       <label for={id}>{label}</label>
       <input ref={input} id={id} type="text" role="combobox" autocomplete="off" enterkeyhint="search" placeholder={placeholder}
         aria-expanded={open} aria-controls={`${id}-list`} aria-activedescendant={open && options[active] ? `${id}-${active}` : undefined}
-        value={text ?? (value ? (value.kind === "gps" ? "Your location" : value.label) : "")}
+        value={text ?? (value ? value.label[0].toUpperCase() + value.label.slice(1) : "")}
         onFocus={() => { setText(""); setActive(0); }}
         onInput={(e) => { setText(e.currentTarget.value); setActive(0); }}
         onKeyDown={(e) => {

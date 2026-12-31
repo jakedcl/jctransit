@@ -143,6 +143,50 @@ describe("local buses", () => {
   });
 });
 
+describe("biking in trip plans", () => {
+  const home = { lat: 40.7125, lon: -74.055 };
+  const wtc = { lat: 40.7127, lon: -74.0119 };
+  const dock = (id: string, lat: number, lon: number, bikes: number, spaces: number): Dock => ({ id, name: id, lat, lon, bikes, electric: 0, spaces });
+  const docks = [dock("home", 40.7127, -74.0545, 5, 5), dock("grove", 40.7194, -74.0431, 5, 5)];
+  test("a bike ride catches a train that walking would miss", () => {
+    // 1010 leaves in 14 minutes: too soon on foot.
+    const now = at(996);
+    expect(plan(net, null, home, wtc, now).trips[0].legs[0].departure.at).toBe(at(1020));
+    const [first] = plan(net, null, home, wtc, now, docks).trips;
+    expect([first.bikeTo?.from.id, first.bikeTo?.to.id, first.legs[0].departure.at]).toEqual(["home", "grove", at(1010)]);
+    expect(first.leave).toBe(at(1010) - (first.bikeTo!.total + 1) * MIN);
+  });
+  test("bikes to the station that lets the rider leave later for the same train", () => {
+    // Exchange Place has the dock with no walk, but the ride there is longer.
+    const all = [dock("home", 40.7127, -74.0545, 5, 5), dock("grove", 40.7194, -74.0431, 5, 5), dock("exchange", 40.71676, -74.03238, 5, 5)];
+    for (const list of [all, [...all].reverse()]) {
+      const bike = plan(net, null, home, wtc, at(985), list).trips.find((t) => t.bikeTo)!;
+      expect([bike.legs[0].from.id, bike.legs[0].departure.at]).toEqual(["path-GRV", at(1000)]);
+      expect(plan(net, null, home, wtc, at(985), list).trips.filter((t) => t.bikeTo)).toHaveLength(1);
+    }
+  });
+  test("rides home from the station", () => {
+    const back = buildNet({ ...raw, patterns: [{ route: "RED", dir: "nj", sign: "Newark", stops: ["path-WTC", "path-GRV"], profiles: [[0, 7]], trips: [[0, 1000, 0]] }] });
+    const trips = plan(back, null, wtc, home, at(990), docks).trips;
+    expect([trips[0].bikeFrom?.from.id, trips[0].bikeFrom?.to.id]).toEqual(["grove", "home"]);
+    expect(trips[0].arrive).toBe(at(1007 + trips[0].bikeFrom!.total));
+    expect(trips.filter((t) => t.bikeFrom ?? t.bikeTo)).toHaveLength(1);
+  });
+  test("leaves bikes out when they don't help", () => {
+    // The only bike trip here is a later train that takes longer than one on foot.
+    const slow = buildNet({ ...raw, patterns: [
+      { route: "RED", dir: "ny", sign: "World Trade Center", stops: ["path-EXP", "path-WTC"], profiles: [[0, 4]], trips: [[0, 1015, 0]] },
+      { route: "F19", dir: "ny", sign: "World Trade Center", stops: ["path-GRV", "path-WTC"], profiles: [[0, 30]], trips: [[0, 1020, 0]] },
+    ] });
+    const riverside = { lat: 40.7125, lon: -74.037 };
+    const far = [dock("a", 40.7127, -74.0372, 5, 5), dock("grove", 40.7194, -74.0431, 5, 5)];
+    const { trips } = plan(slow, null, riverside, wtc, at(985), far);
+    expect(trips.some((t) => !t.bikeTo)).toBe(true);
+    expect(trips.some((t) => t.bikeTo)).toBe(false);
+    expect(plan(net, null, { lat: 40.7197, lon: -74.0425 }, wtc, at(996), docks).trips.some((t) => t.bikeTo)).toBe(false);
+  });
+});
+
 describe("biking to PATH", () => {
   const home = { lat: 40.7125, lon: -74.055 };
   const dock = (id: string, lat: number, lon: number, bikes: number, spaces: number): Dock => ({ id, name: id, lat, lon, bikes, electric: 0, spaces });
