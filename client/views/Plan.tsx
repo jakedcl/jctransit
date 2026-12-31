@@ -1,13 +1,14 @@
 import { BUS_ROUTES } from "@config/network";
 import { Fragment } from "preact";
-import { useMemo } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 import { useLocation, useSearch } from "wouter";
 import { BikeBadge, BikeSteps } from "../components/BikeCard";
 import { Icon } from "../components/Icons";
 import { Badge, Notice, PageHead, When } from "../components/parts";
 import { PlaceField } from "../components/PlaceField";
-import { plan, type Trip } from "../lib/planner";
+import { onStreets, plan, streetsNeeded, type Trip } from "../lib/planner";
 import { useApp, type Place } from "../lib/store";
+import { boxAround } from "../lib/streets";
 import { clock, fromInput, minutesUntil, toInput } from "../lib/time";
 
 const encode = (p: Place) => (p.kind === "gps" ? "me" : `${p.lat.toFixed(5)},${p.lon.toFixed(5)},${p.label}`);
@@ -27,15 +28,24 @@ export function usePlanParams() {
 }
 
 export function useTrips() {
-  const { net, live, now, bikes, hidden } = useApp();
+  const { net, live, now, bikes, hidden, streets, loadStreets, settled } = useApp();
   const { from, to, at, pick } = usePlanParams();
   // Replan every half minute, not on every tick.
   const slot = Math.floor(now / 30_000) * 30_000;
   // Live times and dock counts say nothing about later trips.
   const later = Boolean(at && at > slot + 60_000 * 10);
   const docks = later || hidden.includes("bike") ? null : bikes;
-  const result = useMemo(() => (net && to ? plan(net, later ? null : live, from, to, at ?? slot, docks) : null), [net, live, from, to, at, slot, later, docks]);
-  return { result, later, pick, trip: result?.trips[pick] ?? null };
+  const biking = !later && !hidden.includes("bike");
+  const boxes = useMemo(() => (net && to ? [from, to].flatMap((p) => streetsNeeded(net, p, biking)) : []), [net, from.lat, from.lon, to?.lat, to?.lon, biking]);
+  useEffect(() => loadStreets(boxes), [boxes, loadStreets]);
+  const ready = settled(boxes);
+  const result = useMemo(() => (net && to && ready ? plan(net, later ? null : live, from, to, at ?? slot, docks, streets) : null), [net, live, from, to, at, slot, later, docks, streets, ready]);
+  const trip = result?.trips[pick] ?? null;
+  // Changing between two stations can happen away from both ends.
+  useEffect(() => {
+    if (trip && to) loadStreets(onStreets(trip, from, to).map((s) => boxAround([s.from, s.to])));
+  }, [trip, from, to, loadStreets]);
+  return { result, later, pick, trip, waiting: Boolean(net && to && !ready) };
 }
 
 const MODE_NOUN = { path: "PATH", ferry: "ferry", rail: "train", bus: "bus" };
@@ -91,7 +101,7 @@ function TripCard({ trip, best, open, onOpen, now }: { trip: Trip; best: boolean
 export function Plan() {
   const { now, setPlace, hidden } = useApp();
   const { from, to, at } = usePlanParams();
-  const { result, pick, later } = useTrips();
+  const { result, pick, later, waiting } = useTrips();
   const [, go] = useLocation();
   const update = (next: { from?: Place; to?: Place | null; at?: string; trip?: number }) => {
     const q = new URLSearchParams();
@@ -127,6 +137,7 @@ export function Plan() {
           <><span>Leaving now</span><button type="button" class="link" onClick={() => update({ at: toInput(now) })}>Change time</button></>
         )}
       </div>
+      {waiting ? <p class="muted" role="status">Finding the best way…</p> : null}
       {result?.walkOnly ? <Notice>You could walk it in about {result.walkOnly} minutes.</Notice> : null}
       {result?.trips.map((t, i) => (
         <TripCard key={t.id} trip={t} best={i === 0} open={i === pick} now={now} onOpen={() => update({ trip: i })} />
