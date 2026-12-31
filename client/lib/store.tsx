@@ -2,8 +2,8 @@ import type { AlertsData, BikeData, LiveData } from "@config/live";
 import { AREA, DEFAULT_PLACE, type Layer, type Side, sideOf } from "@config/network";
 import { createContext } from "preact";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import netUrl from "../data/transit.json?url";
 import { readDocks } from "./bikes";
+import { type Data, getJson, loadData } from "./data";
 import { indexLive, type LiveIndex } from "./engine";
 import type { Point } from "./geo";
 import { useStreets } from "./loadStreets";
@@ -19,6 +19,7 @@ export const inArea = ({ lat, lon }: Point) => lat >= AREA.south && lat <= AREA.
 const LIVE_EVERY = 15_000;
 const ALERTS_EVERY = 90_000;
 const BIKES_EVERY = 60_000;
+const DATA_EVERY = 3 * 3_600_000;
 /** A dock can empty in minutes, so older counts aren't shown. */
 const BIKES_TOO_OLD = 5 * 60_000;
 /** Older live data than this is worse than the schedule. */
@@ -37,12 +38,6 @@ function write(key: string, value: unknown) {
   } catch {
     // Private windows can refuse storage. The app works without it.
   }
-}
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(12_000) });
-  if (!res.ok) throw new Error(`${url} returned ${res.status}`);
-  return res.json() as Promise<T>;
 }
 
 /** Fetches now and on a timer, but only while the page is visible. */
@@ -91,20 +86,28 @@ function useNow(every: number) {
 export type LocateState = "idle" | "finding" | "denied" | "far";
 
 function useStore() {
-  const [net, setNet] = useState<Net | null>(null);
+  const [data, setData] = useState<Data | null>(null);
   const [netFailed, setNetFailed] = useState(false);
   const loadNet = useCallback(() => {
     setNetFailed(false);
-    getJson<Parameters<typeof buildNet>[0]>(netUrl).then((raw) => setNet(buildNet(raw)), () => setNetFailed(true));
+    loadData().then(setData, () => setNetFailed(true));
   }, []);
   useEffect(loadNet, [loadNet]);
+  const net = useMemo<Net | null>(() => (data ? buildNet(data.net) : null), [data]);
 
   const now = useNow(5000);
+  // An app left open for days still needs new schedules.
+  const looked = useRef(Date.now());
+  useEffect(() => {
+    if (!data || document.hidden || now - looked.current < DATA_EVERY) return;
+    looked.current = now;
+    loadData(data.info.built).then((newer) => newer && setData(newer), () => {});
+  }, [data, now]);
   const live = usePolled<LiveData>("/api/live", LIVE_EVERY);
   const alerts = usePolled<AlertsData>("/api/alerts", ALERTS_EVERY);
   const counts = usePolled<BikeData>("/api/bikes", BIKES_EVERY);
   const freshCounts = counts.data && now - counts.data.at < BIKES_TOO_OLD ? counts.data : null;
-  const bikes = useMemo(() => (freshCounts ? readDocks(freshCounts) : null), [freshCounts]);
+  const bikes = useMemo(() => (data && freshCounts ? readDocks(data.docks, freshCounts) : null), [data, freshCounts]);
   const fresh = live.data && now - live.data.at < LIVE_TOO_OLD ? live.data : null;
   const index = useMemo<LiveIndex | null>(() => (net && fresh ? indexLive(net, fresh) : null), [net, fresh]);
 
@@ -160,7 +163,7 @@ function useStore() {
     });
   }, []);
 
-  const { streets, load: loadStreets, settled } = useStreets();
+  const { streets, load: loadStreets, settled } = useStreets(data);
   const biking = !hidden.includes("bike");
   useEffect(() => {
     if (net) loadStreets(streetsNeeded(net, place, biking));
@@ -168,7 +171,7 @@ function useStore() {
 
   const side = sideOf(place.lat, place.lon);
   return {
-    net, netFailed, loadNet, now, live: index, liveFailed: live.failed && !fresh, liveLoading: !live.data && !live.failed,
+    net, info: data?.info ?? null, shapesUrl: data?.shapesUrl ?? null, netFailed, loadNet, now, live: index, liveFailed: live.failed && !fresh, liveLoading: !live.data && !live.failed,
     refresh: live.load, alerts: alerts.data, alertsFailed: alerts.failed, place, setPlace, locate, findMe, side,
     direction: direction ?? (side === "nj" ? "ny" : "nj") as Side, setDirection, saved, toggleSaved, hidden, toggleLayer,
     bikes, streets, loadStreets, settled, menu, setMenu, picking, setPicking,

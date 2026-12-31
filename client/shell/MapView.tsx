@@ -8,11 +8,11 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useLocation, useRoute } from "wouter";
 import { BIKE_GLYPH, MODE_GLYPH } from "../components/Icons";
-import shapesUrl from "../data/shapes.json?url";
 import { mapStyle, placeLabelLayers } from "../lib/basemap";
 import { PICKED_SPOT, useApp } from "../lib/store";
 import { clock } from "../lib/time";
 import { boatHeading, estimateTrains, trackIndex } from "../lib/trains";
+import { getJson } from "../lib/data";
 import { onStreets } from "../lib/planner";
 import { usePlanParams, useTrips } from "../views/Plan";
 import { addWave } from "./wave";
@@ -91,7 +91,7 @@ const text = (tag: string, value: string) => {
 };
 
 export default function MapView() {
-  const { net, live, place, hidden, bikes, streets, picking, setPicking } = useApp();
+  const { net, live, place, hidden, bikes, streets, shapesUrl, picking, setPicking } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const [ready, setReady] = useState(false);
@@ -136,7 +136,6 @@ export default function MapView() {
       box.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       setReady(true);
     });
-    fetch(shapesUrl).then((r) => (r.ok ? r.json() : Promise.reject(new Error()))).then((s: Shapes) => !gone && setShapes(s), () => !gone && setFailed(true));
     return () => {
       gone = true;
       resize.disconnect();
@@ -146,6 +145,13 @@ export default function MapView() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!shapesUrl || shapes) return;
+    let gone = false;
+    getJson<Shapes>(shapesUrl).then((s) => !gone && setShapes(s), () => !gone && setFailed(true));
+    return () => void (gone = true);
+  }, [shapesUrl]);
+
   // Add the network once the basemap, schedule and shapes are all here.
   const [drawnUp, setDrawnUp] = useState(false);
   useEffect(() => {
@@ -154,7 +160,7 @@ export default function MapView() {
     const color = (id: string) => net.routes.get(id)!.color;
     m.addSource("lines", {
       type: "geojson",
-      data: { ...shapes, features: shapes.features.map((f) => ({ ...f, properties: { ...f.properties, color: color(f.properties.route) } })) },
+      data: { ...shapes, features: shapes.features.filter((f) => net.routes.has(f.properties.route)).map((f) => ({ ...f, properties: { ...f.properties, color: color(f.properties.route) } })) },
     });
     m.addSource("stops", {
       type: "geojson",

@@ -1,7 +1,7 @@
 import { MODE_LABEL, type Side } from "@config/network";
 import { useMemo, useState } from "preact/hooks";
 import { Link } from "wouter";
-import { AlertsHere, Badge, DirectionTabs, PageHead, When } from "../components/parts";
+import { AlertsHere, Badge, DirectionTabs, EndsSoon, PageHead, When } from "../components/parts";
 import { departures, type Departure } from "../lib/engine";
 import type { Pattern } from "../lib/net";
 import { useApp } from "../lib/store";
@@ -57,6 +57,7 @@ export function RouteView({ id }: { id: string }) {
         </label>
       ) : null}
       <AlertsHere alerts={here} />
+      <EndsSoon routes={[route]} />
       {route.mode === "rail" || route.mode === "bus" ? <p class="muted">Times are from the schedule. NJ Transit doesn't share live positions openly.</p> : null}
       {shown && !next.size ? <div class="notice"><span>No trips in the next three hours.</span></div> : null}
       {shown ? (

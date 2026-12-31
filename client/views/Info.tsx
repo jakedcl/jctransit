@@ -16,7 +16,7 @@ export function Alerts() {
 }
 
 export function About() {
-  const { net } = useApp();
+  const { net, info } = useApp();
   const through = (d?: string) => d && new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   return (
     <>
@@ -37,6 +37,7 @@ export function About() {
         <p>The trip planner can also start or end a trip with a bike ride, on the New Jersey side and for trips leaving now. You unlock and pay for bikes in the Citi Bike app.</p>
         <h2>Schedules</h2>
         {net ? <ul>{(["path", "ferry", "rail", "bus"] as const).map((m) => <li key={m}>{MODE_LABEL[m]} schedule runs through {through(net.feeds[m].through)}</li>)}</ul> : null}
+        {info ? <p>We check for new schedules every day. These were last checked {through(info.built.slice(0, 10))}.</p> : null}
         <h2>Privacy</h2>
         <p>There are no accounts, ads or trackers. Your device's location stays on your device. Saved stops, a place you pick and your map choices are kept in this browser only.</p>
         <p>When you search for an address, the words you type go through our server to <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a>, a search service built on OpenStreetMap. Walking and biking routes are worked out in your browser, on streets from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>. Map tiles load from <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, which sees your IP address like any website.</p>

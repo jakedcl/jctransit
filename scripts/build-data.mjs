@@ -2,14 +2,18 @@
  * Downloads the public GTFS schedules and writes client/data/transit.json (stops, routes,
  * trips), client/data/shapes.json (map lines) and client/data/docks.json (Citi Bike docks).
  * Run: npm run data:build
+ * An agency whose download fails or looks wrong keeps its last good schedule, so it can't
+ * hold up the others. client/data/info.json lists anything that needs a person.
  * GTFS_DIR=<dir> reads already-unzipped feeds from <dir>/{path,njtrail,njtbus,nyw} instead.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUS_ROUTES, FERRY_ROUTES, RAIL_ROUTES, sideOf } from "../config/network.ts";
+import { DATA_FORMAT } from "../config/data.ts";
+import { BUS_ROUTES, ENDED_ROUTES, FERRY_ROUTES, RAIL_ROUTES, sideOf } from "../config/network.ts";
 import { readAll, readCsv } from "./csv.mjs";
+import { carryOver, endDates, runningOut } from "./freshness.mjs";
 import { meters, round5, simplify } from "./geometry.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -45,19 +49,28 @@ const BUS_NAMES = {
   125: "Journal Square – New York", 126: "Hoboken – New York",
 };
 
-async function fetchFeeds() {
-  if (process.env.GTFS_DIR) return { dir: process.env.GTFS_DIR, done: () => {} };
-  const dir = mkdtempSync(join(tmpdir(), "jctransit-"));
-  for (const [name, url] of Object.entries(FEEDS)) {
-    const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" } });
-    if (!res.ok) throw new Error(`${name}: ${url} returned ${res.status}`);
+const dir = process.env.GTFS_DIR ?? mkdtempSync(join(tmpdir(), "jctransit-"));
+async function retry(job) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await job();
+    } catch (error) {
+      if (tries === 3) throw error;
+      await new Promise((done) => setTimeout(done, tries * 5000));
+    }
+  }
+}
+async function download(name) {
+  if (process.env.GTFS_DIR) return;
+  await retry(async () => {
+    const res = await fetch(FEEDS[name], { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(180_000) });
+    if (!res.ok) throw new Error(`${FEEDS[name]} returned ${res.status}`);
     const zip = join(dir, `${name}.zip`);
     writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
-    mkdirSync(join(dir, name));
+    mkdirSync(join(dir, name), { recursive: true });
     execFileSync("unzip", ["-qo", zip, "-d", join(dir, name)]);
-    console.log(`Downloaded ${name}`);
-  }
-  return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
+  });
+  console.log(`Downloaded ${name}`);
 }
 
 const compact = (d) => d.toISOString().slice(0, 10).replaceAll("-", "");
@@ -94,6 +107,37 @@ function railStopName(raw) {
 const net = { stops: {}, routes: {}, services: [], patterns: [] };
 const shapes = { type: "FeatureCollection", features: [] };
 const feeds = {};
+const problems = [];
+const previous = (name) => {
+  const file = join(ROOT, `client/data/${name}.json`);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+};
+const [oldNet, oldShapes, oldDocks] = ["transit", "shapes", "docks"].map(previous);
+/** Fewer trips than this means the feed lost its data. */
+const MINIMUM = { path: 500, ferry: 100, rail: 200, bus: 500 };
+
+/** Adds one agency. If anything goes wrong, puts back the schedule it had before. */
+async function agency(mode, feed, add) {
+  const before = { services: net.services.length, patterns: net.patterns.length, shapes: shapes.features.length };
+  try {
+    await download(feed);
+    await add();
+    const trips = net.patterns.slice(before.patterns).reduce((n, p) => n + p.trips.length, 0);
+    if (trips < MINIMUM[mode]) throw new Error(`only ${trips} trips; expected at least ${MINIMUM[mode]}`);
+    console.log(`${mode}: ${trips} trips, through ${feeds[mode].through}`);
+  } catch (error) {
+    console.error(`${mode} failed:`, error);
+    net.services.length = before.services;
+    net.patterns.length = before.patterns;
+    shapes.features.length = before.shapes;
+    for (const part of [net.stops, net.routes]) for (const id of Object.keys(part)) if (part[id].mode === mode) delete part[id];
+    if (!oldNet || !oldShapes) throw error;
+    carryOver(oldNet, net, mode, compact(DATES[0]));
+    shapes.features.push(...oldShapes.features.filter((f) => f.properties.mode === mode));
+    feeds[mode] = oldNet.feeds[mode];
+    problems.push(`The new ${mode} schedule didn't load, so the app is using the last good one, from ${feeds[mode].checked ?? "an earlier build"}. Error: ${error.message}`);
+  }
+}
 
 async function readServices(dir, prefix) {
   const active = new Map();
@@ -118,7 +162,7 @@ async function readServices(dir, prefix) {
     if (r.exception_type === "1") days(r.service_id).add(i);
     else days(r.service_id).delete(i);
   }
-  feeds[prefix] = { through: `${last.slice(0, 4)}-${last.slice(4, 6)}-${last.slice(6)}` };
+  feeds[prefix] = { through: `${last.slice(0, 4)}-${last.slice(4, 6)}-${last.slice(6)}`, checked: today.toISOString().slice(0, 10) };
   const index = new Map();
   return (id) => {
     const set = active.get(id);
@@ -255,9 +299,13 @@ async function bikeDocks() {
   return docks;
 }
 
-const docks = await bikeDocks();
-const { dir, done } = await fetchFeeds();
+const docks = await retry(bikeDocks).catch((error) => {
+  if (!oldDocks) throw error;
+  problems.push(`The Citi Bike dock list didn't load, so the app is using the last good one. Error: ${error.message}`);
+  return oldDocks;
+});
 
+await agency("path", "path", async () => {
 await addFeed({
   dir: join(dir, "path"), mode: "path", prefix: "path",
   routes: (r) => PATH_LINES[r.route_id] && {
@@ -268,6 +316,7 @@ await addFeed({
   stopName: (s) => s.stop_name,
   headsign: (r, last) => (r.route_id === "ATW" ? `${last} via Hoboken` : last),
 });
+if (Object.keys(net.stops).some((id) => id.endsWith("undefined"))) throw new Error("A PATH station name is not in PATH_CODES");
 const LINE_ORDER = ["RED", "GRE", "YEL", "BLU"];
 const PATH_TRACKS = {
   "NWK-HAR": ["RED"], "HAR-JSQ": ["RED"], "JSQ-GRV": ["RED", "YEL"], "GRV-EXP": ["RED"],
@@ -285,7 +334,9 @@ for (const [pair, lines] of Object.entries(PATH_TRACKS)) {
     });
   });
 }
+});
 
+await agency("ferry", "nyw", async () => {
 await addFeed({
   dir: join(dir, "nyw"), mode: "ferry", prefix: "ferry",
   routes: (r) => FERRY_ROUTES.includes(r.route_id) && {
@@ -297,7 +348,7 @@ await addFeed({
 });
 // The ferry company's own shapes are rough straight lines. 10-18, 10-4 and 17-4 are the middle of
 // recorded boat tracks, 18-20 smooths the company's course, and the rest are from OpenStreetMap.
-// Keys are stop ids; an unmapped leg fails the build.
+// Keys are stop ids. A leg nobody has drawn yet gets a straight line and a note to draw it.
 const ferryLines = JSON.parse(readFileSync(join(ROOT, "scripts/ferry-segments.json"), "utf8"));
 const drawnLegs = new Set();
 const dock = (id) => round5([net.stops[`ferry-${id}`].lon, net.stops[`ferry-${id}`].lat]);
@@ -305,15 +356,17 @@ for (const p of net.patterns.filter((q) => net.routes[q.route].mode === "ferry")
   for (let i = 1; i < p.stops.length; i++) {
     const [a, b] = [p.stops[i - 1], p.stops[i]].map((id) => id.replace("ferry-", ""));
     const pair = ferryLines[`${a}-${b}`] ? `${a}-${b}` : `${b}-${a}`;
-    if (!ferryLines[pair]) throw new Error(`No ferry line drawn between stops ${a} and ${b}. Add it to scripts/ferry-segments.json.`);
     if (drawnLegs.has(`${p.route}|${pair}`)) continue;
     drawnLegs.add(`${p.route}|${pair}`);
+    if (!ferryLines[pair]) problems.push(`A ferry now runs between ${net.stops[`ferry-${a}`].name} and ${net.stops[`ferry-${b}`].name}, and its line on the map is straight. Draw it in scripts/ferry-segments.json as ${pair}.`);
     shapes.features.push({
-      type: "Feature", properties: { route: p.route, mode: "ferry", pair }, geometry: { type: "LineString", coordinates: [dock(pair.split("-")[0]), ...ferryLines[pair], dock(pair.split("-")[1])] },
+      type: "Feature", properties: { route: p.route, mode: "ferry", pair }, geometry: { type: "LineString", coordinates: [dock(pair.split("-")[0]), ...(ferryLines[pair] ?? []), dock(pair.split("-")[1])] },
     });
   }
 }
+});
 
+await agency("rail", "njtrail", async () => {
 const rail = await addFeed({
   dir: join(dir, "njtrail"), mode: "rail", prefix: "rail",
   routes: (r) => RAIL_ROUTES.includes(r.route_short_name) && {
@@ -324,7 +377,9 @@ const rail = await addFeed({
   headsign: (_, last) => last,
 });
 await addShapes(join(dir, "njtrail"), "rail", rail, 5);
+});
 
+await agency("bus", "njtbus", async () => {
 const bus = await addFeed({
   dir: join(dir, "njtbus"), mode: "bus", prefix: "bus",
   routes: (r) => BUS_ROUTES.includes(r.route_short_name) && {
@@ -345,20 +400,17 @@ const bus = await addFeed({
     .replace(/JERSEY CITY( AND)? BAYONNE/, "BAYONNE").replace("JERSEY CITY JFK", "JFK").replace("JERSEY CITY JOURNAL", "JOURNAL")).replaceAll(" Via ", " via "),
 });
 await addShapes(join(dir, "njtbus"), "bus", bus, 8);
-done();
+});
+if (!process.env.GTFS_DIR) rmSync(dir, { recursive: true, force: true });
 
-// A feed that lost its data must fail here, not ship an app with a missing agency.
-const count = (mode) => net.patterns.filter((p) => net.routes[p.route].mode === mode).reduce((n, p) => n + p.trips.length, 0);
-const MINIMUM = { path: 500, ferry: 100, rail: 200, bus: 500 };
-for (const [mode, min] of Object.entries(MINIMUM)) {
-  const n = count(mode);
-  console.log(`${mode}: ${n} trips, ${Object.values(net.stops).filter((s) => s.mode === mode).length} stops, through ${feeds[mode].through}`);
-  if (n < min) throw new Error(`${mode} has only ${n} trips; expected at least ${min}`);
-}
-for (const id of BUS_ROUTES) if (!net.patterns.some((p) => p.route === id)) throw new Error(`Bus ${id} has no trips`);
-if (Object.keys(net.stops).some((id) => id.endsWith("undefined"))) throw new Error("A PATH station name is not in PATH_CODES");
+for (const id of BUS_ROUTES) if (!net.patterns.some((p) => p.route === id)) problems.push(`The bus schedule has no trips for the ${id}.`);
+for (const id of FERRY_ROUTES) if (!ENDED_ROUTES.includes(`F${id}`) && !net.patterns.some((p) => p.route === `F${id}`)) problems.push(`The ferry schedule has no trips for ${FERRY_NAMES[id]}.`);
+problems.push(...runningOut(net, endDates(net, DATE_KEYS), compact(today), ENDED_ROUTES));
+for (const problem of problems) console.warn(`Needs attention: ${problem}`);
 
-const out = { firstDate: compact(DATES[0]), feeds, ...net };
-writeFileSync(join(ROOT, "client/data/transit.json"), JSON.stringify(out));
-writeFileSync(join(ROOT, "client/data/shapes.json"), JSON.stringify(shapes));
-writeFileSync(join(ROOT, "client/data/docks.json"), JSON.stringify(docks));
+const built = new Date().toISOString();
+const write = (name, data) => writeFileSync(join(ROOT, `client/data/${name}.json`), JSON.stringify(data));
+write("transit", { firstDate: compact(DATES[0]), feeds, ...net });
+write("shapes", shapes);
+write("docks", docks);
+write("info", { format: DATA_FORMAT, built, through: Object.fromEntries(Object.entries(feeds).map(([mode, f]) => [mode, f.through])), problems });

@@ -1,16 +1,23 @@
-name: Refresh schedules
-# Agencies change schedules without notice. This opens a PR to review; it never merges.
+name: Refresh data
+# Every day: gets new schedules, docks and streets, checks them, and puts them on the `data`
+# branch, where the live app reads them. No merge or deploy needed. Code never changes here.
+# Anything a person should look at goes in one GitHub issue, which closes itself when it's sorted.
 on:
   schedule:
-    - cron: "0 14 * * 1"
+    - cron: "17 10 * * *"
   workflow_dispatch:
 permissions:
   contents: write
-  pull-requests: write
+  issues: write
+  actions: write
+concurrency:
+  group: refresh-data
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,13 +25,36 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Get what's published now
+        run: |
+          if [ -n "$(git ls-remote --heads origin data)" ]; then
+            git fetch --depth=1 origin data
+            mkdir -p .published && git archive FETCH_HEAD | tar -x -C .published
+          fi
+          node --experimental-strip-types scripts/publish-data.mjs start
       - run: npm run data:build
-      # PRs opened with the workflow token don't start CI, so check here.
-      - run: npm run check
-      - uses: peter-evans/create-pull-request@v7
-        with:
-          commit-message: Refresh schedules
-          branch: chore/refresh-schedules
-          title: Refresh schedules
-          body: New schedules from the agencies. Lint, tests and build passed in the workflow that opened this.
-          add-paths: client/data
+      - name: Rebuild streets once a month
+        run: node --experimental-strip-types scripts/publish-data.mjs streets
+      - name: Check the new data
+        run: npx vitest run test/data.test.ts
+      - name: Publish
+        run: |
+          node --experimental-strip-types scripts/publish-data.mjs pack
+          cd .publish
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Data for $(date -u +%F)"
+          # One commit at a time, so the branch never grows.
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            push -qf "https://github.com/$GITHUB_REPOSITORY.git" data
+      - name: Report problems
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: node --experimental-strip-types scripts/publish-data.mjs report
+      # GitHub turns off daily jobs in quiet repos after 60 days. This resets the clock.
+      - name: Stay switched on
+        if: always()
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/schedules.yml/enable"

@@ -5,3 +5,6 @@ dist/
 worker-configuration.d.ts
 *.log
 .DS_Store
+.published/
+.publish/
+.data-notes.json

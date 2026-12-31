@@ -23,11 +23,14 @@ const LINE_BY_COLOR: Record<string, string> = { D93A30: "RED", "65C100": "GRE", 
 export function parsePath(json: RidePath, now: number): PathTrain[] {
   if (!Array.isArray(json.results)) throw new Error("Unexpected PATH reply");
   const trains: PathTrain[] = [];
+  let [signs, current] = [0, 0];
   for (const { consideredStation: station, destinations = [] } of json.results) {
     for (const { label, messages = [] } of destinations) {
       for (const m of messages) {
         const updated = Date.parse(m.lastUpdated);
         const seconds = Number(m.secondsToArrival);
+        signs++;
+        if (now - updated <= PATH_STALE_MS) current++;
         if (!Number.isFinite(updated) || !Number.isFinite(seconds) || now - updated > PATH_STALE_MS) continue;
         const colors = m.lineColor.toUpperCase().split(",");
         const line = colors.length > 1 || /via hob/i.test(m.headSign) ? "ATW" : LINE_BY_COLOR[colors[0]];
@@ -38,6 +41,8 @@ export function parsePath(json: RidePath, now: number): PathTrain[] {
       }
     }
   }
+  // One quiet station is normal. All of them means the feed has frozen.
+  if (signs && !current) throw new Error("PATH feed has stopped updating");
   return trains;
 }
 

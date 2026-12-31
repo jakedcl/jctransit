@@ -15,7 +15,7 @@ test("reads recorded PATH signs", () => {
 });
 
 test("drops PATH signs that stopped updating", () => {
-  expect(parsePath(JSON.parse(file("ridepath.json").toString()), now + 10 * 60_000)).toEqual([]);
+  expect(() => parsePath(JSON.parse(file("ridepath.json").toString()), now + 10 * 60_000)).toThrow("stopped updating");
 });
 
 test("rejects an unexpected PATH reply instead of showing no trains", () => {

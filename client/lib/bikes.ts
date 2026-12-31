@@ -1,5 +1,4 @@
 import type { BikeData } from "@config/live";
-import docks from "../data/docks.json";
 import { meters, type Point } from "./geo";
 import type { Net, Stop } from "./net";
 import { nearest } from "./net";
@@ -24,9 +23,11 @@ export const MAX_RIDE = 5000;
 /** Counts change while the rider walks over, so skip docks down to their last bike or space when others will do. */
 const SAFE = 3;
 
+export type DockRow = [id: string, name: string, lat: number, lon: number];
+
 /** Every dock that is reporting, with its live counts. */
-export function readDocks(data: BikeData): Dock[] {
-  return (docks as [string, string, number, number][]).flatMap(([id, name, lat, lon]) => {
+export function readDocks(docks: DockRow[], data: BikeData): Dock[] {
+  return docks.flatMap(([id, name, lat, lon]) => {
     const counts = data.docks[id];
     return counts ? [{ id, name, lat, lon, bikes: counts[0], electric: counts[1], spaces: counts[2] }] : [];
   });
