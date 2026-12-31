@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useLocation, useRoute } from "wouter";
 import { BIKE_GLYPH, MODE_GLYPH } from "../components/Icons";
 import shapesUrl from "../data/shapes.json?url";
-import { mapStyle } from "../lib/basemap";
+import { mapStyle, placeLabelLayers } from "../lib/basemap";
 import { PICKED_SPOT, useApp } from "../lib/store";
 import { clock } from "../lib/time";
 import { boatHeading, estimateTrains, trackIndex } from "../lib/trains";
@@ -236,6 +236,7 @@ export default function MapView() {
       id: "vehicles", type: "symbol", source: "vehicles",
       layout: { "icon-image": ["get", "icon"], "icon-size": zoomed(10, 0.5, 13, 0.8, 16, 1.05), "icon-allow-overlap": true, "icon-ignore-placement": true },
     });
+    for (const layer of placeLabelLayers) m.addLayer(layer);
 
     const popup = new Popup({ closeButton: false, offset: 16, maxWidth: "240px" });
     m.on("click", (e) => {
