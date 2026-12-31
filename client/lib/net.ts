@@ -72,10 +72,45 @@ export function connectionAfter(net: Net, p: Pattern, index: number): Stop | und
 
 /** About half a mile, in degrees of longitude. */
 const BACKTRACK = 0.01;
+
+function connectionRailIndex(net: Net, p: Pattern, index: number, connection: Stop): number {
+  for (let i = index + 1; i < p.stops.length; i++) {
+    if (!canExit(p, i)) continue;
+    if (net.crossings.get(p.stops[i])?.id === connection.id) return i;
+  }
+  return -1;
+}
+
+/**
+ * First PATH or ferry reached on this local trip, but only if the vehicle keeps heading
+ * toward it and does not run on past it into New Jersey.
+ */
+export function localConnection(net: Net, from: Point, dir: Side, p: Pattern, index: number): Stop | undefined {
+  const connection = connectionAfter(net, p, index);
+  if (!connection) return undefined;
+  const towardNy = dir === "ny";
+  if (towardNy ? !headsToNewYork(net, from, connection) : !headsToJerseyCity(net, from, connection)) return undefined;
+  const cross = connectionRailIndex(net, p, index, connection);
+  if (cross < 0) return undefined;
+  const board = net.stops.get(p.stops[index])!;
+  const atCross = net.stops.get(p.stops[cross])!;
+  const end = net.stops.get(p.stops.at(-1)!)!;
+  if (towardNy) {
+    if (atCross.lon < board.lon - BACKTRACK || end.lon < atCross.lon - BACKTRACK) return undefined;
+  } else if (atCross.lon > board.lon + BACKTRACK || end.lon > atCross.lon + BACKTRACK) return undefined;
+  return connection;
+}
+
 /** False for a ride west, away from New York, past the PATH station nearest the rider. */
 export function headsToNewYork(net: Net, from: Point, connection: Stop): boolean {
   const [closest] = nearest(net, from, Infinity, (s) => s.mode === "path" && s.side === "nj");
   return !closest || connection.lon >= closest.stop.lon - BACKTRACK;
+}
+
+/** False for a ride east, away from Jersey, past the PATH station nearest the rider. */
+export function headsToJerseyCity(net: Net, from: Point, connection: Stop): boolean {
+  const [closest] = nearest(net, from, Infinity, (s) => s.mode === "path" && s.side === "nj");
+  return !closest || connection.lon <= closest.stop.lon + BACKTRACK;
 }
 
 /** Direction riders at this stop care about. Light rail and local buses have none: they stay in New Jersey. */
