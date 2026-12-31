@@ -1,6 +1,7 @@
 import type { LiveData } from "@config/live";
 import { sideOf } from "@config/network";
 import { describe, expect, test } from "vitest";
+import { bikeToPath, type Dock } from "../client/lib/bikes";
 import { arrivalAt, departures, indexLive } from "../client/lib/engine";
 import { buildNet, connectionAfter, headsToNewYork, type RawNet } from "../client/lib/net";
 import { headingNear } from "../client/lib/geo";
@@ -139,6 +140,26 @@ describe("local buses", () => {
   test("connect to PATH in the planner", () => {
     const { trips } = plan(local, null, { lat: 40.7197, lon: -74.0725 }, { lat: 40.7127, lon: -74.0119 }, at(980));
     expect(trips[0].legs.map((l) => l.departure.route.id)).toEqual(["80", "RED"]);
+  });
+});
+
+describe("biking to PATH", () => {
+  const home = { lat: 40.7125, lon: -74.055 };
+  const dock = (id: string, lat: number, lon: number, bikes: number, spaces: number): Dock => ({ id, name: id, lat, lon, bikes, electric: 0, spaces });
+  const near = dock("near", 40.7127, -74.0545, 5, 0);
+  const grove = dock("grove", 40.7194, -74.0431, 0, 8);
+  test("picks a dock with bikes and one with space by the station", () => {
+    const trip = bikeToPath(net, [near, dock("empty", 40.7125, -74.055, 0, 9), grove, dock("full", 40.7196, -74.0425, 9, 0)], home)!;
+    expect([trip.station.id, trip.from.id, trip.to.id]).toEqual(["path-GRV", "near", "grove"]);
+    expect(trip.total).toBeLessThan(trip.walkOnly);
+  });
+  test("prefers a dock that won't run out on the way", () => {
+    expect(bikeToPath(net, [dock("last", 40.7125, -74.055, 1, 0), near, grove], home)!.from.id).toBe("near");
+    expect(bikeToPath(net, [dock("last", 40.7125, -74.055, 1, 0), grove], home)!.from.id).toBe("last");
+  });
+  test("says nothing when there's no space, or the station is close", () => {
+    expect(bikeToPath(net, [near], home)).toBeNull();
+    expect(bikeToPath(net, [near, grove], { lat: 40.7197, lon: -74.0425 })).toBeNull();
   });
 });
 

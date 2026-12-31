@@ -1,8 +1,9 @@
-import type { Alert, AlertsData, LiveData, Place } from "../config/live.ts";
+import docks from "../client/data/docks.json";
+import type { Alert, AlertsData, BikeData, LiveData, Place } from "../config/live.ts";
 import { AREA } from "../config/network.ts";
 import { readFeed } from "./gtfs-rt.ts";
 import {
-  parseFerry, parseFerryAlerts, parseNjtAlerts, parsePath, parsePathAlerts, parsePlaces,
+  parseBikes, parseFerry, parseFerryAlerts, parseNjtAlerts, parsePath, parsePathAlerts, parsePlaces,
 } from "./parse.ts";
 import { cached, get } from "./upstream.ts";
 
@@ -10,6 +11,8 @@ const PATH_TRAINS = "https://www.panynj.gov/bin/portauthority/ridepath.json";
 const PATH_ALERTS = "https://www.panynj.gov/bin/portauthority/everbridge/incidents?status=All&department=Path";
 const FERRY = "https://nywaterway.connexionz.net/rtt/public/utility/gtfsrealtime.aspx";
 const NJT = "https://www.njtransit.com/rss";
+const BIKES = "https://gbfs.lyft.com/gbfs/1.1/bkn/en/station_status.json";
+const DOCK_IDS = new Set(docks.map(([id]) => id as string));
 const PHOTON = "https://photon.komoot.io/api/";
 
 const ferryFeed = async (name: string, ttl: number) =>
@@ -64,6 +67,9 @@ async function alerts(): Promise<AlertsData> {
   };
 }
 
+const bikes = (): Promise<BikeData> =>
+  cached("bikes", 60_000, async () => parseBikes(await (await get(BIKES, 60)).json(), DOCK_IDS));
+
 async function places(q: string): Promise<Place[]> {
   const url = new URL(PHOTON);
   url.search = new URLSearchParams({
@@ -88,6 +94,10 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed" }, 0, 405);
     if (url.pathname === "/api/live") return json(await live(), 5);
     if (url.pathname === "/api/alerts") return json(await alerts(), 30);
+    if (url.pathname === "/api/bikes") {
+      const counts = await orNull("Citi Bike", bikes());
+      return counts ? json(counts, 30) : json({ error: "Bike counts are unavailable" }, 0, 502);
+    }
     if (url.pathname === "/api/places") {
       const q = (url.searchParams.get("q") ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80);
       if (q.length < 3) return json({ places: [] }, 60);

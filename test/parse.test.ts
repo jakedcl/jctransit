@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { readFeed } from "../src/gtfs-rt.ts";
-import { parseFerry, parseFerryAlerts, parseNjtAlerts, parseNjtDate, parsePath, parsePathAlerts, parsePlaces, spellOutPath } from "../src/parse.ts";
+import { parseBikes, parseFerry, parseFerryAlerts, parseNjtAlerts, parseNjtDate, parsePath, parsePathAlerts, parsePlaces, spellOutPath } from "../src/parse.ts";
 
 const file = (name: string) => readFileSync(`test/fixtures/${name}`);
 const now = Number(file("recorded-at.txt")) * 1000;
@@ -75,6 +75,16 @@ test("one bus alert posted for several routes shows once, and dates aren't route
 test("NJ Transit dates are New York time, summer and winter", () => {
   expect(parseNjtDate("Jul 4, 2026 02:00:00 PM")).toBe(Date.UTC(2026, 6, 4, 18));
   expect(parseNjtDate("Dec 30, 2026 02:00:00 PM")).toBe(Date.UTC(2026, 11, 30, 19));
+});
+
+test("bike counts skip docks that are elsewhere, quiet or not lending", () => {
+  const dock = (station_id: string, extra = {}) => ({
+    station_id, num_bikes_available: 6, num_ebikes_available: 2, num_docks_available: 4, is_installed: 1, is_renting: 1, is_returning: 1, last_reported: 10_000, ...extra,
+  });
+  const stations = [dock("a"), dock("quiet", { last_reported: 1000 }), dock("no-rent", { is_renting: 0 }), dock("full", { is_returning: 0 }), dock("brooklyn")];
+  expect(parseBikes({ last_updated: 10_060, data: { stations } }, new Set(["a", "quiet", "no-rent", "full"])))
+    .toEqual({ at: 10_060_000, docks: { a: [6, 2, 4], "no-rent": [0, 0, 4], full: [6, 2, 0] } });
+  expect(() => parseBikes({}, new Set())).toThrow();
 });
 
 test("search drops places outside the area", () => {

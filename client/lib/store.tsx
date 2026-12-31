@@ -1,8 +1,9 @@
-import type { AlertsData, LiveData } from "@config/live";
-import { AREA, DEFAULT_PLACE, type Mode, type Side, sideOf } from "@config/network";
+import type { AlertsData, BikeData, LiveData } from "@config/live";
+import { AREA, DEFAULT_PLACE, type Layer, type Side, sideOf } from "@config/network";
 import { createContext } from "preact";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import netUrl from "../data/transit.json?url";
+import { readDocks } from "./bikes";
 import { indexLive, type LiveIndex } from "./engine";
 import type { Point } from "./geo";
 import { buildNet, type Net } from "./net";
@@ -10,6 +11,9 @@ import { buildNet, type Net } from "./net";
 export type Place = Point & { label: string; kind: "gps" | "picked" | "default" };
 const LIVE_EVERY = 15_000;
 const ALERTS_EVERY = 90_000;
+const BIKES_EVERY = 60_000;
+/** A dock can empty in minutes, so older counts aren't shown. */
+const BIKES_TOO_OLD = 5 * 60_000;
 /** Older live data than this is worse than the schedule. */
 const LIVE_TOO_OLD = 90_000;
 
@@ -91,6 +95,9 @@ function useStore() {
   const now = useNow(5000);
   const live = usePolled<LiveData>("/api/live", LIVE_EVERY);
   const alerts = usePolled<AlertsData>("/api/alerts", ALERTS_EVERY);
+  const counts = usePolled<BikeData>("/api/bikes", BIKES_EVERY);
+  const freshCounts = counts.data && now - counts.data.at < BIKES_TOO_OLD ? counts.data : null;
+  const bikes = useMemo(() => (freshCounts ? readDocks(freshCounts) : null), [freshCounts]);
   const fresh = live.data && now - live.data.at < LIVE_TOO_OLD ? live.data : null;
   const index = useMemo<LiveIndex | null>(() => (net && fresh ? indexLive(net, fresh) : null), [net, fresh]);
 
@@ -130,8 +137,8 @@ function useStore() {
       return next;
     });
   }, []);
-  const [hidden, setHidden] = useState<Mode[]>(() => read("jct:hidden", []));
-  const toggleMode = useCallback((mode: Mode) => {
+  const [hidden, setHidden] = useState<Layer[]>(() => read("jct:hidden", []));
+  const toggleLayer = useCallback((mode: Layer) => {
     setHidden((old) => {
       const next = old.includes(mode) ? old.filter((m) => m !== mode) : [...old, mode];
       write("jct:hidden", next);
@@ -143,7 +150,8 @@ function useStore() {
   return {
     net, netFailed, loadNet, now, live: index, liveFailed: live.failed && !fresh, liveLoading: !live.data && !live.failed,
     refresh: live.load, alerts: alerts.data, alertsFailed: alerts.failed, place, setPlace, locate, findMe, side,
-    direction: direction ?? (side === "nj" ? "ny" : "nj") as Side, setDirection, saved, toggleSaved, hidden, toggleMode,
+    direction: direction ?? (side === "nj" ? "ny" : "nj") as Side, setDirection, saved, toggleSaved, hidden, toggleLayer,
+    bikes, bikesAt: freshCounts?.at ?? null, bikesFailed: !freshCounts && (counts.failed || Boolean(counts.data)),
   };
 }
 
