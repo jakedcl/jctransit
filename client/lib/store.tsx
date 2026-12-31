@@ -10,6 +10,8 @@ import { buildNet, type Net } from "./net";
 
 /** Pinned means the rider set it as their location, so it stays until they change it. */
 export type Place = Point & { label: string; kind: "gps" | "picked" | "default"; pinned?: boolean };
+/** Holds only a spot the rider set. A trip's starting point lasts for the visit. */
+const SPOT_KEY = "jct:spot";
 export const PICKED_SPOT = "your picked spot";
 export const inArea = ({ lat, lon }: Point) => lat >= AREA.south && lat <= AREA.north && lon >= AREA.west && lon <= AREA.east;
 const LIVE_EVERY = 15_000;
@@ -104,14 +106,14 @@ function useStore() {
   const fresh = live.data && now - live.data.at < LIVE_TOO_OLD ? live.data : null;
   const index = useMemo<LiveIndex | null>(() => (net && fresh ? indexLive(net, fresh) : null), [net, fresh]);
 
-  const [place, setPlaceState] = useState<Place>(() => read("jct:place", { ...DEFAULT_PLACE, kind: "default" as const }));
+  const [place, setPlaceState] = useState<Place>(() => read(SPOT_KEY, { ...DEFAULT_PLACE, kind: "default" as const }));
   const [locate, setLocate] = useState<LocateState>("idle");
   const [direction, setDirection] = useState<Side | null>(null);
   const setPlace = useCallback((p: Place) => {
     setPlaceState(p);
     setDirection(null);
     // The device's position is never stored.
-    if (p.kind === "picked" && (p.pinned || !read<Place | null>("jct:place", null)?.pinned)) write("jct:place", p);
+    if (p.pinned) write(SPOT_KEY, p);
   }, []);
   const findMe = useCallback((quiet = false) => {
     if (!navigator.geolocation) return setLocate(quiet ? "idle" : "denied");
@@ -122,7 +124,7 @@ function useStore() {
         if (!inArea({ lat, lon })) return setLocate(quiet ? "idle" : "far");
         setLocate("idle");
         // Asking for the device's position replaces a spot set by hand.
-        if (!quiet) write("jct:place", null);
+        if (!quiet) write(SPOT_KEY, null);
         setPlace({ lat, lon, label: "your location", kind: "gps" });
       },
       () => setLocate(quiet ? "idle" : "denied"),
@@ -130,7 +132,7 @@ function useStore() {
     );
   }, [setPlace]);
   useEffect(() => {
-    if (read<Place | null>("jct:place", null)?.pinned) return;
+    if (read<Place | null>(SPOT_KEY, null)) return;
     // Ask only after a tap. If the rider already said yes, use it right away.
     navigator.permissions?.query({ name: "geolocation" }).then((p) => p.state === "granted" && findMe(true), () => {});
   }, [findMe]);

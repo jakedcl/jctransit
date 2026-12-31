@@ -28,7 +28,8 @@ export const RAIL_ROUTES = ["HBLR"];
 
 /** Search and map area: Newark to the East Side, Bayonne to Fort Lee. */
 export const AREA = { west: -74.2, south: 40.63, east: -73.92, north: 40.84 };
-export const DEFAULT_PLACE = { lat: 40.71966, lon: -74.04245, label: "Grove Street" };
+/** Where the app starts until the rider shares or sets a location. */
+export const DEFAULT_PLACE = { lat: 40.71651, lon: -74.04888, label: "Grand St & Jersey Ave" };
 
 /** Middle of the Hudson, south to north, as [lat, lon]. West of it is New Jersey. */
 const RIVER: [number, number][] = [

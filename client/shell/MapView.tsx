@@ -349,8 +349,7 @@ export default function MapView() {
   useEffect(() => {
     if (!drawnUp) return;
     const kind = place.kind === "gps" ? "gps" : "picked";
-    (map.current?.getSource("me") as GeoJSONSource | undefined)?.setData(place.kind === "default" ? EMPTY
-      : { type: "Feature", properties: { kind }, geometry: { type: "Point", coordinates: [place.lon, place.lat] } });
+    (map.current?.getSource("me") as GeoJSONSource | undefined)?.setData({ type: "Feature", properties: { kind }, geometry: { type: "Point", coordinates: [place.lon, place.lat] } });
   }, [drawnUp, place]);
 
   // The pin for setting a location by hand.
@@ -419,8 +418,7 @@ export default function MapView() {
       const ends = [...shownTrip.legs, shownTrip.bikeTo, shownTrip.bikeFrom].flatMap((l) => (l ? [l.from, l.to] : []));
       fit(ends.map((p) => [p.lon, p.lat]));
     } else if (!onPlan) {
-      if (place.kind === "default") fit([[-74.066, 40.703], [-73.987, 40.752]]);
-      else m.easeTo({ center: [place.lon, place.lat], zoom: 14, duration: calm ? 0 : 600 });
+      m.easeTo({ center: [place.lon, place.lat], zoom: 14, duration: calm ? 0 : 600 });
     }
   }, [drawnUp, stopId, routeId, tripKey, onPlan, place.lat, place.lon]);
 

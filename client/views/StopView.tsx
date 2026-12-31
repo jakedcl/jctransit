@@ -38,7 +38,7 @@ export function StopView({ id }: { id: string }) {
   return (
     <>
       <PageHead title={stop.name} action={<SaveButton stop={stop} />}
-        sub={<>{MODE_LABEL[stop.mode]}{place.kind !== "default" && stop.side === side && distance < 3000 ? ` · ${walkMinutes(distance)} min walk` : ""}</>} />
+        sub={<>{MODE_LABEL[stop.mode]}{stop.side === side && distance < 3000 ? ` · ${walkMinutes(distance)} min walk` : ""}</>} />
       {both ? <DirectionTabs value={dir} onChange={setPicked} /> : null}
       <AlertsHere alerts={here} />
       {list.length ? (
