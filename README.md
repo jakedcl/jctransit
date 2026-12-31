@@ -1,6 +1,6 @@
 # JC Transit
 
-Live Jersey City <-> New York transit on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail, the NJ Transit buses that cross the Hudson, and the busiest local buses that feed PATH. https://jctransit.dcldev.com
+Live Jersey City <-> New York transit on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail, the NJ Transit buses that cross the Hudson, and the busiest local buses that feed PATH. https://jc.simbus.app (also https://jctransit.dcldev.com)
 
 | Service | Times | On the map |
 | --- | --- | --- |
