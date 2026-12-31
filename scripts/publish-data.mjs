@@ -36,12 +36,13 @@ function start() {
 
 function streets() {
   const before = read(DATA, "streets.json");
-  if (age(before.built) < 30) return;
+  const forced = process.env.FORCE === "true";
+  if (age(before.built) < 30 && !forced) return;
   try {
     execFileSync("npm", ["run", "streets:build"], { cwd: ROOT, stdio: "inherit" });
   } catch {
     // The build writes nothing until every download has worked, so the old streets are still there.
-    if (age(before.built) > 45) note(`The street map couldn't be rebuilt. It's ${Math.floor(age(before.built))} days old.`);
+    if (age(before.built) > 45 || forced) note(`The street map couldn't be rebuilt. It's ${Math.floor(age(before.built))} days old.`);
   }
 }
 

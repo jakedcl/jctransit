@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "17 10 * * *"
   workflow_dispatch:
+    inputs:
+      streets:
+        description: Rebuild the streets now
+        type: boolean
 permissions:
   contents: write
   issues: write
@@ -34,6 +38,8 @@ jobs:
           node --experimental-strip-types scripts/publish-data.mjs start
       - run: npm run data:build
       - name: Rebuild streets once a month
+        env:
+          FORCE: ${{ inputs.streets }}
         run: node --experimental-strip-types scripts/publish-data.mjs streets
       - name: Check the new data
         run: npx vitest run test/data.test.ts
