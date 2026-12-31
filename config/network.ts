@@ -19,6 +19,8 @@ export const TIME_ZONE = "America/New_York";
 
 /** Ferry routes that touch Jersey City or Hoboken Terminal (NY Waterway route ids). */
 export const FERRY_ROUTES = ["15", "16", "19", "23", "32", "45", "1623"];
+/** Port Liberté lost its city funding and stops after December 31, 2026, so nobody needs a warning about it. */
+export const ENDED_ROUTES = ["F32"];
 /** NJ Transit buses between Jersey City or Hoboken and the Port Authority Bus Terminal. */
 const NEW_YORK_BUSES = ["119", "123", "125", "126"];
 /** The busiest NJ Transit buses that stay in New Jersey and feed PATH and the ferries. */

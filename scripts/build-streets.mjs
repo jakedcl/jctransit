@@ -81,6 +81,6 @@ for (const [name, bytes] of tiles) hash.update(name).update(bytes);
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 for (const [name, bytes] of tiles) writeFileSync(join(OUT, `${name}.bin`), bytes);
-writeFileSync(join(ROOT, "client/data/streets.json"), JSON.stringify({ version: hash.digest("hex").slice(0, 8), tiles: tiles.map(([name]) => name) }));
+writeFileSync(join(ROOT, "client/data/streets.json"), JSON.stringify({ built: new Date().toISOString(), version: hash.digest("hex").slice(0, 8), tiles: tiles.map(([name]) => name) }));
 const size = tiles.reduce((sum, [, b]) => sum + b.length, 0);
 console.log(`${tiles.length} street tiles, ${(size / 1024).toFixed(0)} KB, largest ${(Math.max(...tiles.map(([, b]) => b.length)) / 1024).toFixed(0)} KB`);

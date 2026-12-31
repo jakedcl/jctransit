@@ -1,12 +1,12 @@
 import type { Alert } from "@config/live";
 import { MODE_LABEL, type Side } from "@config/network";
 import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
 import { Link, useLocation } from "wouter";
 import type { Departure } from "../lib/engine";
-import { localConnection, type Route, type Stop } from "../lib/net";
+import { endsSoon, localConnection, type Route, type Stop } from "../lib/net";
 import { useApp } from "../lib/store";
-import { clock, minutesUntil } from "../lib/time";
+import { clock, dateKey, minutesUntil } from "../lib/time";
 import { Icon, ModeIcon } from "./Icons";
 
 export function Badge({ route }: { route: Route }) {
@@ -175,4 +175,26 @@ export function PageHead({ title, sub, action }: { title: ComponentChildren; sub
       {action}
     </div>
   );
+}
+
+const longDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** Says when a route's trips are about to stop, or already have. */
+export function EndsSoon({ routes }: { routes: Route[] }) {
+  const { net, now } = useApp();
+  const today = dateKey(now).replaceAll("-", "");
+  const ending = useMemo(() => routes.flatMap((r) => (net && endsSoon(net, r.id, today)) || []).sort(), [net, today, routes.map((r) => r.id).join()]);
+  // Say it only when everything here stops on the same day.
+  if (ending.length !== routes.length || ending[0] !== ending[ending.length - 1]) return null;
+  return ending[0] ? <Notice>The schedule has no trips here after {longDay(ending[0])}.</Notice> : null;
+}
+
+/** Says when the schedules are old enough to be wrong. */
+export function OldSchedules() {
+  const { info, now } = useApp();
+  if (!info) return null;
+  const ended = Object.entries(info.through).filter(([, day]) => day < dateKey(now)).map(([mode]) => MODE_LABEL[mode as Stop["mode"]]);
+  const days = Math.floor((now - Date.parse(info.built)) / 86_400_000);
+  if (ended.length) return <Notice>The {ended.join(" and ")} {ended.length === 1 ? "schedule" : "schedules"} we have ran out. Check with the agency before you go.</Notice>;
+  return days >= 14 ? <Notice>These schedules are from {longDay(info.built.slice(0, 10))} and may be out of date.</Notice> : null;
 }

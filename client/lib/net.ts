@@ -127,3 +127,13 @@ export function nearest(net: Net, from: Point, limit: number, keep: (s: Stop) =>
     .filter((s) => s.distance <= limit)
     .sort((a, b) => a.distance - b.distance);
 }
+
+const SOON = 14;
+/** The last day a route runs, when its schedule stops within two weeks. "20261231", or nothing. */
+export function endsSoon(net: Net, route: string, today: string): string | undefined {
+  const last = Math.max(-1, ...net.patterns.filter((p) => p.route === route).flatMap((p) => p.trips.map(([s]) => net.services[s].lastIndexOf("1"))));
+  if (last < 0) return undefined;
+  const noon = (day: string) => Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6), 12);
+  const end = noon(net.firstDate) + last * 86_400_000;
+  return end - noon(today) < SOON * 86_400_000 ? new Date(end).toISOString().slice(0, 10) : undefined;
+}

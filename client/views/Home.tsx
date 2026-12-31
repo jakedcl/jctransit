@@ -3,7 +3,7 @@ import { useMemo } from "preact/hooks";
 import { Link } from "wouter";
 import { BikeCard } from "../components/BikeCard";
 import { Icon } from "../components/Icons";
-import { DirectionTabs, groupDepartures, Notice, StopCard } from "../components/parts";
+import { DirectionTabs, groupDepartures, Notice, OldSchedules, StopCard } from "../components/parts";
 import { bikeToPath } from "../lib/bikes";
 import { departures, type Departure } from "../lib/engine";
 import { type Point } from "../lib/geo";
@@ -93,6 +93,7 @@ export function Home() {
       <DirectionTabs value={direction} onChange={setDirection} labels={{ ny: "To New York", nj: "To Jersey City" }} />
       {locate === "denied" ? <Notice>Location is off for this site. Allow it in your browser, or search for a place.</Notice> : null}
       {locate === "far" ? <Notice>You're outside the area this app covers, so it's showing {place.label}.</Notice> : null}
+      <OldSchedules />
       {alertCount ? (
         <Link class="alert-strip" href="/alerts">
           <Icon name="alert" size={20} />

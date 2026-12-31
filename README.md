@@ -20,4 +20,4 @@ npm run dev      # http://localhost:8787, no keys needed
 npm run check    # lint, tests, types and build
 ```
 
-`npm run data:build` downloads the agencies' schedules again. `npm run deploy` publishes to Cloudflare.
+Schedules refresh themselves every day (see AGENTS.md). `npm run data:build` updates the backup copy inside the app. `npm run deploy` publishes to Cloudflare.

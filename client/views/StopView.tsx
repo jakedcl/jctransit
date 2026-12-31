@@ -2,7 +2,7 @@ import { MODE_LABEL, type Side } from "@config/network";
 import { useMemo, useState } from "preact/hooks";
 import { Link } from "wouter";
 import { ModeIcon } from "../components/Icons";
-import { AlertsHere, Badge, DirectionTabs, PageHead, SaveButton, statusText, When } from "../components/parts";
+import { AlertsHere, EndsSoon, Badge, DirectionTabs, PageHead, SaveButton, statusText, When } from "../components/parts";
 import { departures } from "../lib/engine";
 import { meters } from "../lib/geo";
 import { nearest } from "../lib/net";
@@ -41,6 +41,7 @@ export function StopView({ id }: { id: string }) {
         sub={<>{MODE_LABEL[stop.mode]}{stop.side === side && distance < 3000 ? ` · ${streets.walk(place, stop)} min walk` : ""}</>} />
       {both ? <DirectionTabs value={dir} onChange={setPicked} /> : null}
       <AlertsHere alerts={here} />
+      <EndsSoon routes={routes} />
       {list.length ? (
         <ol class="rows">
           {list.map((d) => (
