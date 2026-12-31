@@ -1,4 +1,5 @@
 import { sideOf } from "@config/network";
+import { bikeRide, type BikeRide, type Dock } from "./bikes";
 import { arrivalAt, departures, type Departure, type LiveIndex } from "./engine";
 import { meters, walkMinutes, type Point } from "./geo";
 import { canExit, type Net, type Stop } from "./net";
@@ -18,11 +19,28 @@ export type Trip = {
   walkTo: number;
   transferWalk: number;
   walkFrom: number;
+  /** Set when biking to the first station, or from the last one, beats walking. */
+  bikeTo?: BikeRide;
+  bikeFrom?: BikeRide;
   legs: Leg[];
   /** Later departures of the first leg. */
   next: Departure[];
 };
 export type Plan = { trips: Trip[]; walkOnly: number | null };
+
+type Way = { stop: string; minutes: number; walk: number; bike?: BikeRide };
+
+/** Ways between a place and the stops around it: on foot, or by bike to PATH and ferries. */
+function ways(net: Net, p: Point, docks: Dock[] | null, station: "from" | "to"): Way[] {
+  const list: Way[] = [...reachable(net, p)].map(([stop, minutes]) => ({ stop, minutes, walk: minutes }));
+  if (!docks || sideOf(p.lat, p.lon) !== "nj") return list;
+  for (const s of net.stops.values()) {
+    if (s.side !== "nj" || (s.mode !== "path" && s.mode !== "ferry")) continue;
+    const bike = station === "to" ? bikeRide(docks, p, s, "to") : bikeRide(docks, s, p, "from");
+    if (bike) list.push({ stop: s.id, minutes: bike.total, walk: bike.walkTo + bike.walkFrom, bike });
+  }
+  return list;
+}
 
 function reachable(net: Net, p: Point): Map<string, number> {
   const side = sideOf(p.lat, p.lon);
@@ -53,10 +71,14 @@ function transfersFrom(net: Net) {
   };
 }
 
-/** Rides with up to one transfer, earliest arrival first, at most one per combination of routes. */
-export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, at: number): Plan {
-  const access = reachable(net, from);
-  const egress = reachable(net, to);
+/**
+ * Rides with up to one transfer, earliest arrival first, at most one per combination of routes.
+ * Pass docks with live counts to consider biking to or from the station.
+ */
+export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, at: number, docks: Dock[] | null = null): Plan {
+  const access = ways(net, from, docks, "to");
+  const egress = new Map<string, Way[]>();
+  for (const w of ways(net, to, docks, "from")) egress.set(w.stop, [...(egress.get(w.stop) ?? []), w]);
   const transfers = transfersFrom(net);
   const best = new Map<string, Trip>();
   const memo = new Map<string, Departure[]>();
@@ -82,34 +104,42 @@ export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, a
   };
   const label = (d: Departure) => (d.route.id === "ATW" ? "YEL" : d.route.id);
 
-  for (const [startId, walkTo] of access) {
+  for (const { stop: startId, minutes: before, walk: walkTo, bike: bikeTo } of access) {
     const start = net.stops.get(startId)!;
-    for (const d of firstOf(startId, at + walkTo * MINUTE + BOARDING)) {
+    // One bike ride per trip is plenty.
+    const exits = (stop: string) => (egress.get(stop) ?? []).filter((w) => !(bikeTo && w.bike));
+    // Bike trips are kept for each station, so the best one can be picked at the end.
+    const name = (rides: string, end: Way) => `${bikeTo ? `${startId}>` : ""}${rides}${end.bike ? `>${end.stop}` : ""}`;
+    for (const d of firstOf(startId, at + before * MINUTE + BOARDING)) {
       if (d.at > at + SEARCH_WINDOW) continue;
-      const leave = d.at - walkTo * MINUTE - BOARDING;
+      const leave = d.at - before * MINUTE - BOARDING;
       const last = d.pattern.stops.length - 1;
       for (let i = d.index + 1; i <= last; i++) {
         if (!canExit(d.pattern, i)) continue;
         const stop = net.stops.get(d.pattern.stops[i])!;
         const arrive = arrivalAt(d, i);
         const leg: Leg = { departure: d, from: start, to: stop, exit: i, arrive };
-        const walkFrom = egress.get(stop.id);
-        if (walkFrom !== undefined) {
-          keep({ id: label(d), leave, arrive: arrive + walkFrom * MINUTE, walkTo, transferWalk: 0, walkFrom, legs: [leg], next: [] });
+        for (const end of exits(stop.id)) {
+          keep({
+            id: name(label(d), end), leave, arrive: arrive + end.minutes * MINUTE, walkTo, transferWalk: 0, walkFrom: end.walk,
+            bikeTo, bikeFrom: end.bike, legs: [leg], next: [],
+          });
         }
         for (const t of transfers(stop.id)) {
           for (const e of firstOf(t.id, arrive + t.walk * MINUTE + BOARDING)) {
             if (label(e) === label(d)) continue;
             if (d.route.mode === "bus" && e.route.mode === "bus") continue;
             for (let j = e.index + 1; j < e.pattern.stops.length; j++) {
-              const end = egress.get(e.pattern.stops[j]);
-              if (end === undefined || !canExit(e.pattern, j)) continue;
-              const done = arrivalAt(e, j);
-              keep({
-                id: `${label(d)}+${label(e)}`, leave, arrive: done + end * MINUTE, walkTo, transferWalk: t.walk, walkFrom: end,
-                legs: [leg, { departure: e, from: net.stops.get(t.id)!, to: net.stops.get(e.pattern.stops[j])!, exit: j, arrive: done }],
-                next: [],
-              });
+              if (!canExit(e.pattern, j)) continue;
+              for (const end of exits(e.pattern.stops[j])) {
+                const done = arrivalAt(e, j);
+                keep({
+                  id: name(`${label(d)}+${label(e)}`, end), leave, arrive: done + end.minutes * MINUTE, walkTo, transferWalk: t.walk, walkFrom: end.walk,
+                  bikeTo, bikeFrom: end.bike,
+                  legs: [leg, { departure: e, from: net.stops.get(t.id)!, to: net.stops.get(e.pattern.stops[j])!, exit: j, arrive: done }],
+                  next: [],
+                });
+              }
             }
           }
         }
@@ -117,10 +147,12 @@ export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, a
     }
   }
 
-  const all = [...best.values()].sort((a, b) => a.arrive - b.arrive || a.legs.length - b.legs.length);
-  const direct = all.find((t) => t.legs.length === 1);
+  const bikes = (t: Trip) => Boolean(t.bikeTo ?? t.bikeFrom);
+  const all = [...best.values()].sort((a, b) => a.arrive - b.arrive || a.legs.length - b.legs.length || Number(bikes(a)) - Number(bikes(b)) || b.leave - a.leave);
+  const direct = all.find((t) => t.legs.length === 1 && !bikes(t));
   const kinds = new Set<string>();
-  const trips = all.filter((t) => {
+  const onFoot = all.filter((t) => {
+    if (bikes(t)) return false;
     if (t.arrive > all[0].arrive + 45 * MINUTE) return false;
     if (t.legs.length === 1) return true;
     // Keep one transfer per kind of trip ("light rail, then PATH"), and only if it helps.
@@ -129,7 +161,13 @@ export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, a
     if (direct && t.arrive > direct.arrive - 3 * MINUTE) return false;
     kinds.add(kind);
     return true;
-  }).slice(0, 6);
+  });
+  // Show one bike trip, and only if every other trip shown arrives later or takes longer.
+  const length = (t: Trip) => t.arrive - t.leave;
+  const [bikeTrip] = all
+    .filter((t) => bikes(t) && t.arrive <= all[0].arrive + 45 * MINUTE && !onFoot.some((o) => o.arrive <= t.arrive && length(o) <= length(t)))
+    .sort((a, b) => a.arrive + length(a) - (b.arrive + length(b)));
+  const trips = all.filter((t) => t === bikeTrip || onFoot.includes(t)).slice(0, 6);
   for (const t of trips) {
     const { departure: d, to: exit } = t.legs[0];
     t.next = leaving(t.legs[0].from.id)

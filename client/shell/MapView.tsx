@@ -2,15 +2,15 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Mode } from "@config/network";
 import { MODE_LABEL } from "@config/network";
 import {
-  AttributionControl, GeoJSONSource, LngLatBounds, Map as MapLibre, Popup, setWorkerUrl, type ExpressionSpecification, type FilterSpecification,
+  AttributionControl, GeoJSONSource, LngLatBounds, Map as MapLibre, Marker, Popup, setWorkerUrl, type ExpressionSpecification, type FilterSpecification,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useLocation, useRoute } from "wouter";
-import { MODE_GLYPH } from "../components/Icons";
+import { BIKE_GLYPH, MODE_GLYPH } from "../components/Icons";
 import shapesUrl from "../data/shapes.json?url";
 import { mapStyle } from "../lib/basemap";
-import { useApp } from "../lib/store";
+import { PICKED_SPOT, useApp } from "../lib/store";
 import { clock } from "../lib/time";
 import { boatHeading, estimateTrains, trackIndex } from "../lib/trains";
 import { useTrips } from "../views/Plan";
@@ -20,6 +20,7 @@ setWorkerUrl(workerUrl);
 type Shapes = GeoJSON.FeatureCollection<GeoJSON.LineString, { route: string; mode: Mode; offset?: number; pair?: string }>;
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const LINES = ["line-bus", "line-ferry", "line-rail", "line-path"];
+const BIKE_BLUE = "#0067b1";
 const zoomed = (...stops: number[]) => ["interpolate", ["linear"], ["zoom"], ...stops] as unknown as ExpressionSpecification;
 /** Both Journal Square to 33rd services share one drawn line. */
 const drawn = (route: string) => (route === "ATW" ? "YEL" : route);
@@ -60,6 +61,26 @@ function vehicleImage(mode: "path" | "ferry", color: string, ink: string, headin
   return c.getImageData(0, 0, size, size);
 }
 
+/** A map pin with a bike in it. Gray when there's nothing to ride. */
+function bikeImage(color: string): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 78;
+  const c = canvas.getContext("2d")!;
+  c.lineCap = c.lineJoin = "round";
+  const pin = new Path2D("M32 75 C24 63 5 50 5 31 A27 27 0 1 1 59 31 C59 50 40 63 32 75 Z");
+  c.fillStyle = color;
+  c.fill(pin);
+  c.strokeStyle = "#ffffff";
+  c.lineWidth = 4;
+  c.stroke(pin);
+  c.translate(11, 9);
+  c.scale(1.75, 1.75);
+  c.lineWidth = 1.9;
+  c.stroke(new Path2D(BIKE_GLYPH));
+  return c.getImageData(0, 0, 64, 78);
+}
+
 const text = (tag: string, value: string) => {
   const el = document.createElement(tag);
   el.textContent = value;
@@ -67,7 +88,7 @@ const text = (tag: string, value: string) => {
 };
 
 export default function MapView() {
-  const { net, live, place, hidden, bikes } = useApp();
+  const { net, live, place, hidden, bikes, picking, setPicking } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const [ready, setReady] = useState(false);
@@ -83,10 +104,10 @@ export default function MapView() {
   const routeId = routeMatch?.id;
   const { trip } = useTrips();
   const shownTrip = onPlan ? trip : null;
-  const tripKey = shownTrip ? shownTrip.legs.map((l) => `${l.from.id}>${l.to.id}`).join() : "";
+  const tripKey = shownTrip ? shownTrip.legs.map((l) => `${l.from.id}>${l.to.id}`).join() + (shownTrip.bikeTo?.from.id ?? "") + (shownTrip.bikeFrom?.to.id ?? "") : "";
   const tracks = useMemo(() => (shapes ? trackIndex(shapes) : null), [shapes]);
-  const latest = useRef({ net, live, hidden, routeId, tracks });
-  latest.current = { net, live, hidden, routeId, tracks };
+  const latest = useRef({ net, live, hidden, routeId, tracks, picking });
+  latest.current = { net, live, hidden, routeId, tracks, picking };
 
   useEffect(() => {
     let gone = false;
@@ -156,23 +177,14 @@ export default function MapView() {
     line("ferry", zoomed(10, 1.5, 14, 3));
     line("rail", zoomed(10, 2, 13, 3, 16, 5));
     line("path", zoomed(10, 2.5, 13, 4, 16, 5));
-    m.addLayer({ id: "trip-edge", type: "line", source: "trip", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 10 } });
+    m.addLayer({ id: "trip-edge", type: "line", source: "trip", filter: ["==", ["get", "kind"], "ride"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 10 } });
     m.addLayer({
       id: "trip-ride", type: "line", source: "trip", filter: ["==", ["get", "kind"], "ride"], layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": ["get", "color"], "line-width": 6 },
     });
     m.addLayer({
-      id: "trip-walk", type: "line", source: "trip", filter: ["==", ["get", "kind"], "walk"], layout: { "line-cap": "round" },
-      paint: { "line-color": "#14284b", "line-width": 4, "line-dasharray": [0.1, 1.8] },
-    });
-    m.addLayer({
-      id: "bikes", type: "circle", source: "bikes", minzoom: 13.5,
-      paint: { "circle-radius": zoomed(13.5, 5, 16, 11), "circle-color": ["case", [">", ["get", "bikes"], 0], "#5b3fa8", "#8b8796"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 },
-    });
-    m.addLayer({
-      id: "bikes-count", type: "symbol", source: "bikes", minzoom: 14.5,
-      layout: { "text-field": ["to-string", ["get", "bikes"]], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-allow-overlap": true, "text-ignore-placement": true },
-      paint: { "text-color": "#ffffff" },
+      id: "trip-bike", type: "line", source: "trip", filter: ["==", ["get", "kind"], "bike"], layout: { "line-cap": "round" },
+      paint: { "line-color": BIKE_BLUE, "line-width": 5, "line-dasharray": [0.1, 1.8] },
     });
     const isBus: ExpressionSpecification = ["==", ["get", "mode"], "bus"];
     m.addLayer({
@@ -203,6 +215,19 @@ export default function MapView() {
     labels("name-rail", ["==", ["get", "mode"], "rail"], 13.6, 11);
     labels("name-ferry", ["==", ["get", "mode"], "ferry"], 12.8, 11.5);
     labels("name-path", ["==", ["get", "mode"], "path"], 11.3, 12.5);
+    m.addImage("dock", bikeImage(BIKE_BLUE), { pixelRatio: 2 });
+    m.addImage("dock-empty", bikeImage("#8b8796"), { pixelRatio: 2 });
+    m.addLayer({
+      id: "bikes", type: "symbol", source: "bikes", minzoom: 13.5,
+      layout: {
+        "icon-image": ["case", [">", ["get", "bikes"], 0], "dock", "dock-empty"], "icon-anchor": "bottom", "icon-size": zoomed(13.5, 0.55, 16, 1),
+        "icon-allow-overlap": true, "icon-ignore-placement": true,
+        // Counts join the pins once there's room to read them.
+        "text-field": ["step", ["zoom"], "", 15, ["concat", ["to-string", ["get", "bikes"]], ["case", ["==", ["get", "bikes"], 1], " bike", " bikes"]]],
+        "text-font": ["Noto Sans Bold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.1], "text-optional": true,
+      },
+      paint: { "text-color": BIKE_BLUE, "text-halo-color": "#ffffff", "text-halo-width": 1.6 },
+    });
     m.addLayer({
       id: "me", type: "circle", source: "me",
       paint: { "circle-radius": 8, "circle-color": ["match", ["get", "kind"], "gps", "#1a73f0", "#c8102e"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
@@ -214,6 +239,10 @@ export default function MapView() {
 
     const popup = new Popup({ closeButton: false, offset: 16, maxWidth: "240px" });
     m.on("click", (e) => {
+      if (latest.current.picking) {
+        popup.remove();
+        return setPicking({ lat: e.lngLat.lat, lon: e.lngLat.lng, label: PICKED_SPOT, kind: "picked" });
+      }
       const near = (layers: string[], r: number) =>
         m.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers })[0];
       const vehicle = near(["vehicles"], 10);
@@ -226,11 +255,11 @@ export default function MapView() {
       popup.remove();
       const stop = near(["stops-main", "stops-bus"], 14);
       if (stop) return goRef.current(`/stop/${stop.properties.id}`);
-      const bike = near(["bikes"], 10);
+      const bike = near(["bikes"], 6);
       if (bike) {
         const { name, bikes, electric, spaces } = bike.properties;
         const body = document.createElement("div");
-        body.append(text("strong", name), text("div", `Bikes: ${bikes} (${electric} electric)`), text("div", `Open docks: ${spaces}`), text("small", "Citi Bike"));
+        body.append(text("strong", name), text("div", `${bikes} ${bikes === 1 ? "bike" : "bikes"} to ride${electric ? `, ${electric} electric` : ""}`), text("div", `${spaces} open ${spaces === 1 ? "spot" : "spots"} to park one`), text("small", "Citi Bike dock"));
         popup.setLngLat((bike.geometry as GeoJSON.Point).coordinates as [number, number]).setDOMContent(body).addTo(m);
         return;
       }
@@ -324,6 +353,31 @@ export default function MapView() {
       : { type: "Feature", properties: { kind }, geometry: { type: "Point", coordinates: [place.lon, place.lat] } });
   }, [drawnUp, place]);
 
+  // The pin for setting a location by hand.
+  const pin = useRef<Marker | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    if (!picking) {
+      pin.current?.remove();
+      pin.current = null;
+      return;
+    }
+    const at: [number, number] = [picking.lon, picking.lat];
+    if (!pin.current) {
+      const marker = new Marker({ color: "#c8102e", draggable: true, scale: 1.2 }).setLngLat(at).addTo(m);
+      marker.on("dragend", () => {
+        const { lat, lng } = marker.getLngLat();
+        setPicking({ lat, lon: lng, label: PICKED_SPOT, kind: "picked" });
+      });
+      pin.current = marker;
+      m.easeTo({ center: at, zoom: Math.max(m.getZoom(), 14), duration: 0 });
+    } else {
+      pin.current.setLngLat(at);
+      if (!m.getBounds().contains(at)) m.easeTo({ center: at, duration: 0 });
+    }
+  }, [ready, picking]);
+
   // Draw the chosen trip.
   useEffect(() => {
     const source = map.current?.getSource("trip") as GeoJSONSource | undefined;
@@ -339,6 +393,10 @@ export default function MapView() {
       }
       return { type: "Feature", properties: { kind: "ride", color: route.color }, geometry: { type: "LineString", coordinates } };
     });
+    // Dock to dock, as the crow flies: the rider picks the streets.
+    for (const ride of [shownTrip.bikeTo, shownTrip.bikeFrom]) {
+      if (ride) features.push({ type: "Feature", properties: { kind: "bike" }, geometry: { type: "LineString", coordinates: [[ride.from.lon, ride.from.lat], [ride.to.lon, ride.to.lat]] } });
+    }
     source.setData({ type: "FeatureCollection", features });
   }, [drawnUp, tripKey, shapes]);
 
@@ -358,7 +416,8 @@ export default function MapView() {
     } else if (routeId) {
       fit(net.patterns.filter((p) => p.route === routeId).flatMap((p) => p.stops).map((id) => net.stops.get(id)!).map((s) => [s.lon, s.lat]));
     } else if (shownTrip) {
-      fit(shownTrip.legs.flatMap((l) => [[l.from.lon, l.from.lat], [l.to.lon, l.to.lat]] as [number, number][]));
+      const ends = [...shownTrip.legs, shownTrip.bikeTo, shownTrip.bikeFrom].flatMap((l) => (l ? [l.from, l.to] : []));
+      fit(ends.map((p) => [p.lon, p.lat]));
     } else if (!onPlan) {
       if (place.kind === "default") fit([[-74.066, 40.703], [-73.987, 40.752]]);
       else m.easeTo({ center: [place.lon, place.lat], zoom: 14, duration: calm ? 0 : 600 });

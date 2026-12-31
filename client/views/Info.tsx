@@ -22,7 +22,7 @@ export function About() {
     <>
       <PageHead title="About JC Transit" />
       <div class="prose">
-        <p>JC Transit puts the ways between Jersey City and New York on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail, the NJ Transit buses to Port Authority, and the busiest local buses that connect to PATH and the ferries. It also shows when Citi Bike is a quicker way to PATH than walking.</p>
+        <p>JC Transit puts the ways between Jersey City and New York on one map: PATH, NY Waterway ferries, Hudson-Bergen Light Rail, the NJ Transit buses to Port Authority, and the busiest local buses that connect to PATH and the ferries. It also shows when Citi Bike gets you to or from PATH quicker than walking.</p>
         <p>It's an unofficial app. It isn't run by or connected to PATH, the Port Authority, NJ Transit, NY Waterway or Citi Bike. Check with them before a trip you can't miss.</p>
         <h2>What's live</h2>
         <ul>
@@ -32,6 +32,9 @@ export function About() {
           <li><strong>Light rail and buses:</strong> scheduled times only.</li>
         </ul>
         <p>A green time with a dot is live. A black time is from the schedule.</p>
+        <h2>How Citi Bike fits in</h2>
+        <p>You take a bike from one dock and park it at any other with an open spot. When that beats walking to PATH, the home screen shows which docks to use, how long the whole way takes and which train you'd catch.</p>
+        <p>The trip planner can also start or end a trip with a bike ride, on the New Jersey side and for trips leaving now. You unlock and pay for bikes in the Citi Bike app.</p>
         <h2>Schedules</h2>
         {net ? <ul>{(["path", "ferry", "rail", "bus"] as const).map((m) => <li key={m}>{MODE_LABEL[m]} schedule runs through {through(net.feeds[m].through)}</li>)}</ul> : null}
         <h2>Privacy</h2>
