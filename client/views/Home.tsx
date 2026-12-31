@@ -65,7 +65,7 @@ export function Home() {
         .filter(([d]) => helps(net, place, direction, d))
         .filter(([d]) => stop.mode === "path" || !shown.has(lineKey(net, stop, d)));
       for (const [d] of groups) shown.add(lineKey(net, stop, d));
-      if (groups.length) cards.push({ stop, groups, walk: place.kind === "default" ? undefined : walkMinutes(distance) });
+      if (groups.length) cards.push({ stop, groups, walk: walkMinutes(distance) });
       if (cards.length >= 10) break;
     }
     return { cards, savedCards };
@@ -120,7 +120,7 @@ export function Home() {
         </div>
         {cards.map((c, i) => <>{i === bikeAt ? bikeCard : null}<StopCard key={c.stop.id} {...c} now={now} /></>)}
         {bikeAt < 0 ? bikeCard : null}
-        {biking && bikesFailed && place.kind !== "default" ? <p class="muted">Citi Bike counts aren't loading right now.</p> : null}
+        {biking && bikesFailed ? <p class="muted">Citi Bike counts aren't loading right now.</p> : null}
         {!cards.length ? (
           <div class="empty">
             <strong>Nothing leaving nearby</strong>

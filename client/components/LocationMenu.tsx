@@ -1,4 +1,3 @@
-import { DEFAULT_PLACE } from "@config/network";
 import { useLocation } from "wouter";
 import { inArea, PICKED_SPOT, useApp } from "../lib/store";
 import { Icon } from "./Icons";
@@ -16,7 +15,7 @@ export function LocationMenu() {
         <Icon name="locate" /><span>Use my location</span>{place.kind === "gps" ? <Icon name="check" /> : null}
       </button>
       <button type="button" class="layers__row" aria-current={picked ? "true" : undefined}
-        onClick={() => { setMenu(null); setPicking(place.kind === "default" ? { ...DEFAULT_PLACE, kind: "picked" } : { ...place, label: picked ? place.label : PICKED_SPOT, kind: "picked" }); }}>
+        onClick={() => { setMenu(null); setPicking({ ...place, label: place.kind === "gps" ? PICKED_SPOT : place.label, kind: "picked" }); }}>
         <Icon name="pin" /><span>Pick another spot{picked ? <small class="muted">{place.label === PICKED_SPOT ? "Set on the map" : place.label}</small> : null}</span>{picked ? <Icon name="check" /> : null}
       </button>
     </div>
