@@ -4,7 +4,7 @@ import { Link } from "wouter";
 import { ModeIcon } from "../components/Icons";
 import { AlertsHere, Badge, DirectionTabs, PageHead, SaveButton, statusText, When } from "../components/parts";
 import { departures } from "../lib/engine";
-import { meters, walkMinutes } from "../lib/geo";
+import { meters } from "../lib/geo";
 import { nearest } from "../lib/net";
 import { useApp } from "../lib/store";
 import { NotFound } from "./NotFound";
@@ -12,7 +12,7 @@ import { NotFound } from "./NotFound";
 const HOUR = 3_600_000;
 
 export function StopView({ id }: { id: string }) {
-  const { net, now, live, place, side, alerts } = useApp();
+  const { net, now, live, place, streets, side, alerts } = useApp();
   const stop = net?.stops.get(id);
   const [picked, setPicked] = useState<Side | null>(null);
   const [hours, setHours] = useState(2);
@@ -38,7 +38,7 @@ export function StopView({ id }: { id: string }) {
   return (
     <>
       <PageHead title={stop.name} action={<SaveButton stop={stop} />}
-        sub={<>{MODE_LABEL[stop.mode]}{stop.side === side && distance < 3000 ? ` · ${walkMinutes(distance)} min walk` : ""}</>} />
+        sub={<>{MODE_LABEL[stop.mode]}{stop.side === side && distance < 3000 ? ` · ${streets.walk(place, stop)} min walk` : ""}</>} />
       {both ? <DirectionTabs value={dir} onChange={setPicked} /> : null}
       <AlertsHere alerts={here} />
       {list.length ? (
@@ -61,11 +61,11 @@ export function StopView({ id }: { id: string }) {
         <section>
           <h2>Also nearby</h2>
           <div class="rows">
-            {near.map(({ stop: s, distance: m }) => (
+            {near.map(({ stop: s }) => (
               <Link key={s.id} class="row" href={`/stop/${s.id}`}>
                 <span class="card__mode"><ModeIcon mode={s.mode} /></span>
                 <span class="row__text"><span>{s.name}</span><span class="muted">{MODE_LABEL[s.mode]}</span></span>
-                <span class="muted">{walkMinutes(m)} min walk</span>
+                <span class="muted">{streets.walk(stop, s)} min walk</span>
               </Link>
             ))}
           </div>

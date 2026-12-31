@@ -6,7 +6,7 @@ import { Icon } from "../components/Icons";
 import { DirectionTabs, groupDepartures, Notice, StopCard } from "../components/parts";
 import { bikeToPath } from "../lib/bikes";
 import { departures, type Departure } from "../lib/engine";
-import { walkMinutes, type Point } from "../lib/geo";
+import { type Point } from "../lib/geo";
 import { connectionAfter, headsToNewYork, nearest, servesDirection, type Net, type Stop } from "../lib/net";
 import type { LiveIndex } from "../lib/engine";
 import { useApp } from "../lib/store";
@@ -37,7 +37,7 @@ function lineKey(net: Net, stop: Stop, d: Departure): string {
 }
 
 export function Home() {
-  const { net, now, live, place, side, direction, setDirection, locate, findMe, saved, hidden, alerts, bikes, bikesAt, bikesFailed, setMenu } = useApp();
+  const { net, now, live, place, streets, side, direction, setDirection, locate, findMe, saved, hidden, alerts, bikes, bikesAt, bikesFailed, setMenu } = useApp();
   const crossing = direction !== side;
 
   const { cards, savedCards } = useMemo(() => {
@@ -65,14 +65,14 @@ export function Home() {
         .filter(([d]) => helps(net, place, direction, d))
         .filter(([d]) => stop.mode === "path" || !shown.has(lineKey(net, stop, d)));
       for (const [d] of groups) shown.add(lineKey(net, stop, d));
-      if (groups.length) cards.push({ stop, groups, walk: walkMinutes(distance) });
+      if (groups.length) cards.push({ stop, groups, walk: streets.walk(place, stop) });
       if (cards.length >= 10) break;
     }
     return { cards, savedCards };
-  }, [net, live, now, place, side, direction, crossing, saved, hidden]);
+  }, [net, live, now, place, streets, side, direction, crossing, saved, hidden]);
 
   const biking = crossing && side === "nj" && !hidden.includes("bike");
-  const bike = useMemo(() => (net && bikes && biking ? bikeToPath(net, bikes, place) : null), [net, bikes, biking, place]);
+  const bike = useMemo(() => (net && bikes && biking ? bikeToPath(net, bikes, place, streets) : null), [net, bikes, biking, place, streets]);
 
   // The next train each way that a rider leaving now by bike would make.
   const trains = useMemo(() => {

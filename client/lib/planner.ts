@@ -1,8 +1,9 @@
 import { sideOf } from "@config/network";
-import { bikeRide, type BikeRide, type Dock } from "./bikes";
+import { bikeRide, DOCK_REACH, MAX_RIDE, type BikeRide, type Dock } from "./bikes";
 import { arrivalAt, departures, type Departure, type LiveIndex } from "./engine";
-import { meters, walkMinutes, type Point } from "./geo";
+import { meters, type Point } from "./geo";
 import { canExit, type Net, type Stop } from "./net";
+import { type Box, boxAround, type How, ROUGH, type Times } from "./streets";
 
 const MINUTE = 60_000;
 const MAX_WALK: Record<string, number> = { path: 1600, ferry: 1500, rail: 1300, bus: 700 };
@@ -31,31 +32,30 @@ export type Plan = { trips: Trip[]; walkOnly: number | null };
 type Way = { stop: string; minutes: number; walk: number; bike?: BikeRide };
 
 /** Ways between a place and the stops around it: on foot, or by bike to PATH and ferries. */
-function ways(net: Net, p: Point, docks: Dock[] | null, station: "from" | "to"): Way[] {
-  const list: Way[] = [...reachable(net, p)].map(([stop, minutes]) => ({ stop, minutes, walk: minutes }));
+function ways(net: Net, p: Point, docks: Dock[] | null, station: "from" | "to", times: Times): Way[] {
+  const list: Way[] = [...reachable(net, p, times)].map(([stop, minutes]) => ({ stop, minutes, walk: minutes }));
   if (!docks || sideOf(p.lat, p.lon) !== "nj") return list;
   for (const s of net.stops.values()) {
     if (s.side !== "nj" || (s.mode !== "path" && s.mode !== "ferry")) continue;
-    const bike = station === "to" ? bikeRide(docks, p, s, "to") : bikeRide(docks, s, p, "from");
+    const bike = station === "to" ? bikeRide(docks, p, s, "to", times) : bikeRide(docks, s, p, "from", times);
     if (bike) list.push({ stop: s.id, minutes: bike.total, walk: bike.walkTo + bike.walkFrom, bike });
   }
   return list;
 }
 
-function reachable(net: Net, p: Point): Map<string, number> {
+function reachable(net: Net, p: Point, times: Times): Map<string, number> {
   const side = sideOf(p.lat, p.lon);
   const out = new Map<string, number>();
   for (const s of net.stops.values()) {
     // Nobody walks across the Hudson.
     if (s.side !== side) continue;
-    const m = meters(p, s);
-    if (m <= MAX_WALK[s.mode]) out.set(s.id, walkMinutes(m));
+    if (meters(p, s) <= MAX_WALK[s.mode]) out.set(s.id, times.walk(p, s));
   }
   return out;
 }
 
 /** Transfers always touch a train, light rail or ferry; bus to bus isn't useful for crossing. */
-function transfersFrom(net: Net) {
+function transfersFrom(net: Net, times: Times) {
   const hubs = [...net.stops.values()].filter((s) => s.mode !== "bus");
   const memo = new Map<string, { id: string; walk: number }[]>();
   return (id: string) => {
@@ -64,22 +64,45 @@ function transfersFrom(net: Net) {
       const s = net.stops.get(id)!;
       const pool = s.mode === "bus" ? hubs : [...net.stops.values()];
       list = pool.filter((t) => t.side === s.side && meters(s, t) <= MAX_TRANSFER_WALK)
-        .map((t) => ({ id: t.id, walk: t.id === id ? 0 : walkMinutes(meters(s, t)) }));
+        .map((t) => ({ id: t.id, walk: t.id === id ? 0 : times.walk(s, t) }));
       memo.set(id, list);
     }
     return list;
   };
 }
 
+export type Stretch = { how: How; from: Point; to: Point };
+/** The parts of a trip on foot or by bike, in order. */
+export function onStreets(trip: Trip, from: Point, to: Point): Stretch[] {
+  const between = (a: Point, b: Point, ride?: BikeRide): Stretch[] => (ride
+    ? [{ how: "walk", from: a, to: ride.from }, { how: "ride", from: ride.from, to: ride.to }, { how: "walk", from: ride.to, to: b }]
+    : [{ how: "walk", from: a, to: b }]);
+  const { legs } = trip;
+  return [
+    ...between(from, legs[0].from, trip.bikeTo),
+    ...legs.slice(1).flatMap((l, i) => (legs[i].to.id === l.from.id ? [] : between(legs[i].to, l.from))),
+    ...between(legs[legs.length - 1].to, to, trip.bikeFrom),
+  ];
+}
+
+/** Everywhere a trip might go on foot or by bike, so those streets can be loaded first. */
+export function streetsNeeded(net: Net, p: Point, bikes: boolean): Box[] {
+  const side = sideOf(p.lat, p.lon);
+  const boxes = [...net.stops.values()].filter((s) => s.side === side && meters(p, s) <= MAX_WALK[s.mode]).map((s) => boxAround([p, s]));
+  if (!bikes || side !== "nj") return boxes;
+  return [...boxes, ...[...net.stops.values()].filter((s) => s.side === "nj" && (s.mode === "path" || s.mode === "ferry") && meters(p, s) <= MAX_RIDE)
+    .map((s) => boxAround([p, s], DOCK_REACH))];
+}
+
 /**
  * Rides with up to one transfer, earliest arrival first, at most one per combination of routes.
  * Pass docks with live counts to consider biking to or from the station.
  */
-export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, at: number, docks: Dock[] | null = null): Plan {
-  const access = ways(net, from, docks, "to");
+export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, at: number, docks: Dock[] | null = null, times: Times = ROUGH): Plan {
+  const access = ways(net, from, docks, "to", times);
   const egress = new Map<string, Way[]>();
-  for (const w of ways(net, to, docks, "from")) egress.set(w.stop, [...(egress.get(w.stop) ?? []), w]);
-  const transfers = transfersFrom(net);
+  for (const w of ways(net, to, docks, "from", times)) egress.set(w.stop, [...(egress.get(w.stop) ?? []), w]);
+  const transfers = transfersFrom(net, times);
   const best = new Map<string, Trip>();
   const memo = new Map<string, Departure[]>();
   const horizon = at + SEARCH_WINDOW * 2;
@@ -174,6 +197,6 @@ export function plan(net: Net, live: LiveIndex | null, from: Point, to: Point, a
       .filter((n) => n.at > d.at && label(n) === label(d) && n.pattern.stops.indexOf(exit.id, n.index + 1) > 0).slice(0, 2);
   }
   const sameSide = sideOf(from.lat, from.lon) === sideOf(to.lat, to.lon);
-  const walk = walkMinutes(meters(from, to));
+  const walk = times.walk(from, to);
   return { trips, walkOnly: sameSide && walk <= 30 ? walk : null };
 }

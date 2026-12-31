@@ -39,7 +39,7 @@ export function About() {
         {net ? <ul>{(["path", "ferry", "rail", "bus"] as const).map((m) => <li key={m}>{MODE_LABEL[m]} schedule runs through {through(net.feeds[m].through)}</li>)}</ul> : null}
         <h2>Privacy</h2>
         <p>There are no accounts, ads or trackers. Your device's location stays on your device. Saved stops, a place you pick and your map choices are kept in this browser only.</p>
-        <p>When you search for an address, the words you type go through our server to <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a>, a search service built on OpenStreetMap. Map tiles load from <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, which sees your IP address like any website.</p>
+        <p>When you search for an address, the words you type go through our server to <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a>, a search service built on OpenStreetMap. Walking and biking routes are worked out in your browser, on streets from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>. Map tiles load from <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, which sees your IP address like any website.</p>
       </div>
     </>
   );

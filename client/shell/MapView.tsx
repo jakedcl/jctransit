@@ -13,7 +13,9 @@ import { mapStyle } from "../lib/basemap";
 import { PICKED_SPOT, useApp } from "../lib/store";
 import { clock } from "../lib/time";
 import { boatHeading, estimateTrains, trackIndex } from "../lib/trains";
-import { useTrips } from "../views/Plan";
+import { onStreets } from "../lib/planner";
+import { usePlanParams, useTrips } from "../views/Plan";
+import { addWave } from "./wave";
 
 setWorkerUrl(workerUrl);
 
@@ -21,6 +23,7 @@ type Shapes = GeoJSON.FeatureCollection<GeoJSON.LineString, { route: string; mod
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const LINES = ["line-bus", "line-ferry", "line-rail", "line-path"];
 const BIKE_BLUE = "#0067b1";
+const LOCATION_BLUE = "#1a73f0";
 const zoomed = (...stops: number[]) => ["interpolate", ["linear"], ["zoom"], ...stops] as unknown as ExpressionSpecification;
 /** Both Journal Square to 33rd services share one drawn line. */
 const drawn = (route: string) => (route === "ATW" ? "YEL" : route);
@@ -88,7 +91,7 @@ const text = (tag: string, value: string) => {
 };
 
 export default function MapView() {
-  const { net, live, place, hidden, bikes, picking, setPicking } = useApp();
+  const { net, live, place, hidden, bikes, streets, picking, setPicking } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const [ready, setReady] = useState(false);
@@ -103,8 +106,9 @@ export default function MapView() {
   const stopId = stopMatch?.id;
   const routeId = routeMatch?.id;
   const { trip } = useTrips();
+  const ends = usePlanParams();
   const shownTrip = onPlan ? trip : null;
-  const tripKey = shownTrip ? shownTrip.legs.map((l) => `${l.from.id}>${l.to.id}`).join() + (shownTrip.bikeTo?.from.id ?? "") + (shownTrip.bikeFrom?.to.id ?? "") : "";
+  const tripKey = shownTrip ? shownTrip.legs.map((l) => `${l.from.id}>${l.to.id}`).join() + (shownTrip.bikeTo?.from.id ?? "") + (shownTrip.bikeFrom?.to.id ?? "") + [ends.from.lat, ends.from.lon, ends.to?.lat, ends.to?.lon].join() : "";
   const tracks = useMemo(() => (shapes ? trackIndex(shapes) : null), [shapes]);
   const latest = useRef({ net, live, hidden, routeId, tracks, picking });
   latest.current = { net, live, hidden, routeId, tracks, picking };
@@ -138,6 +142,7 @@ export default function MapView() {
       resize.disconnect();
       m.remove();
       map.current = null;
+      wave.current = null;
     };
   }, []);
 
@@ -183,8 +188,16 @@ export default function MapView() {
       paint: { "line-color": ["get", "color"], "line-width": 6 },
     });
     m.addLayer({
-      id: "trip-bike", type: "line", source: "trip", filter: ["==", ["get", "kind"], "bike"], layout: { "line-cap": "round" },
-      paint: { "line-color": BIKE_BLUE, "line-width": 5, "line-dasharray": [0.1, 1.8] },
+      id: "trip-street-edge", type: "line", source: "trip", filter: ["in", ["get", "kind"], ["literal", ["walk", "bike"]]], layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#ffffff", "line-width": 8 },
+    });
+    m.addLayer({
+      id: "trip-walk", type: "line", source: "trip", filter: ["==", ["get", "kind"], "walk"], layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#14284b", "line-width": 5, "line-dasharray": [0.1, 1.6] },
+    });
+    m.addLayer({
+      id: "trip-bike", type: "line", source: "trip", filter: ["==", ["get", "kind"], "bike"], layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": BIKE_BLUE, "line-width": 5, "line-dasharray": [2, 1.6] },
     });
     const isBus: ExpressionSpecification = ["==", ["get", "mode"], "bus"];
     m.addLayer({
@@ -230,7 +243,7 @@ export default function MapView() {
     });
     m.addLayer({
       id: "me", type: "circle", source: "me",
-      paint: { "circle-radius": 8, "circle-color": ["match", ["get", "kind"], "gps", "#1a73f0", "#c8102e"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+      paint: { "circle-radius": 8, "circle-color": LOCATION_BLUE, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
     });
     m.addLayer({
       id: "vehicles", type: "symbol", source: "vehicles",
@@ -348,9 +361,15 @@ export default function MapView() {
 
   useEffect(() => {
     if (!drawnUp) return;
-    const kind = place.kind === "gps" ? "gps" : "picked";
-    (map.current?.getSource("me") as GeoJSONSource | undefined)?.setData({ type: "Feature", properties: { kind }, geometry: { type: "Point", coordinates: [place.lon, place.lat] } });
+    (map.current?.getSource("me") as GeoJSONSource | undefined)?.setData({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [place.lon, place.lat] } });
   }, [drawnUp, place]);
+
+  const wave = useRef<ReturnType<typeof addWave> | null>(null);
+  useEffect(() => {
+    if (!drawnUp || !map.current) return;
+    wave.current ??= addWave(map.current);
+    wave.current(picking ? null : place);
+  }, [drawnUp, place, Boolean(picking)]);
 
   // The pin for setting a location by hand.
   const pin = useRef<Marker | null>(null);
@@ -392,12 +411,12 @@ export default function MapView() {
       }
       return { type: "Feature", properties: { kind: "ride", color: route.color }, geometry: { type: "LineString", coordinates } };
     });
-    // Dock to dock, as the crow flies: the rider picks the streets.
-    for (const ride of [shownTrip.bikeTo, shownTrip.bikeFrom]) {
-      if (ride) features.push({ type: "Feature", properties: { kind: "bike" }, geometry: { type: "LineString", coordinates: [[ride.from.lon, ride.from.lat], [ride.to.lon, ride.to.lat]] } });
+    for (const { how, from, to } of onStreets(shownTrip, ends.from, ends.to!)) {
+      const coordinates = streets.route(from, to, how)?.line ?? [[from.lon, from.lat], [to.lon, to.lat]];
+      features.push({ type: "Feature", properties: { kind: how === "ride" ? "bike" : "walk" }, geometry: { type: "LineString", coordinates } });
     }
     source.setData({ type: "FeatureCollection", features });
-  }, [drawnUp, tripKey, shapes]);
+  }, [drawnUp, tripKey, shapes, streets]);
 
   // Move the map to whatever the panel is showing.
   useEffect(() => {
@@ -415,8 +434,8 @@ export default function MapView() {
     } else if (routeId) {
       fit(net.patterns.filter((p) => p.route === routeId).flatMap((p) => p.stops).map((id) => net.stops.get(id)!).map((s) => [s.lon, s.lat]));
     } else if (shownTrip) {
-      const ends = [...shownTrip.legs, shownTrip.bikeTo, shownTrip.bikeFrom].flatMap((l) => (l ? [l.from, l.to] : []));
-      fit(ends.map((p) => [p.lon, p.lat]));
+      const points = [...shownTrip.legs, shownTrip.bikeTo, shownTrip.bikeFrom].flatMap((l) => (l ? [l.from, l.to] : []));
+      fit([...points, ends.from, ends.to!].map((p) => [p.lon, p.lat]));
     } else if (!onPlan) {
       m.easeTo({ center: [place.lon, place.lat], zoom: 14, duration: calm ? 0 : 600 });
     }

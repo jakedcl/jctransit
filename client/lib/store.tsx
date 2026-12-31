@@ -6,7 +6,9 @@ import netUrl from "../data/transit.json?url";
 import { readDocks } from "./bikes";
 import { indexLive, type LiveIndex } from "./engine";
 import type { Point } from "./geo";
+import { useStreets } from "./loadStreets";
 import { buildNet, type Net } from "./net";
+import { streetsNeeded } from "./planner";
 
 /** Pinned means the rider set it as their location, so it stays until they change it. */
 export type Place = Point & { label: string; kind: "gps" | "picked" | "default"; pinned?: boolean };
@@ -158,12 +160,18 @@ function useStore() {
     });
   }, []);
 
+  const { streets, load: loadStreets, settled } = useStreets();
+  const biking = !hidden.includes("bike");
+  useEffect(() => {
+    if (net) loadStreets(streetsNeeded(net, place, biking));
+  }, [net, place, biking, loadStreets]);
+
   const side = sideOf(place.lat, place.lon);
   return {
     net, netFailed, loadNet, now, live: index, liveFailed: live.failed && !fresh, liveLoading: !live.data && !live.failed,
     refresh: live.load, alerts: alerts.data, alertsFailed: alerts.failed, place, setPlace, locate, findMe, side,
     direction: direction ?? (side === "nj" ? "ny" : "nj") as Side, setDirection, saved, toggleSaved, hidden, toggleLayer,
-    bikes, menu, setMenu, picking, setPicking,
+    bikes, streets, loadStreets, settled, menu, setMenu, picking, setPicking,
     bikesAt: freshCounts?.at ?? null, bikesFailed: !freshCounts && (counts.failed || Boolean(counts.data)),
   };
 }

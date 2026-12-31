@@ -6,8 +6,10 @@ export function meters(a: Point, b: Point): number {
   return Math.hypot(lat, lon);
 }
 
-/** Streets aren't straight lines: add a quarter, then walk at about 3 mph. */
-export const walkMinutes = (m: number) => Math.max(1, Math.round((m * 1.25) / 80));
+/** About 3 mph, for meters along the street. */
+export const walkMinutes = (m: number) => Math.max(1, Math.round(m / 80));
+/** About 9 mph with stops, plus a minute to unlock. */
+export const rideMinutes = (m: number) => 1 + Math.max(1, Math.round(m / 240));
 
 type Line = [number, number][];
 const pt = (p: [number, number]): Point => ({ lon: p[0], lat: p[1] });
