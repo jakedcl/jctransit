@@ -295,8 +295,9 @@ await addFeed({
   stopName: (s) => ({ 4: "Brookfield Place", 10: "Hoboken Terminal", 12: "Liberty Harbor", 14: "Midtown / W 39th St", 18: "Pier 11 / Wall St" })[s.stop_id] ?? s.stop_name,
   headsign: (_, last) => last,
 });
-// The ferry company's own shapes are rough straight lines. These were drawn from OpenStreetMap
-// except 18-20, which smooths the company's course. Keys are stop ids; an unmapped leg fails the build.
+// The ferry company's own shapes are rough straight lines. 10-18, 10-4 and 17-4 are the middle of
+// recorded boat tracks, 18-20 smooths the company's course, and the rest are from OpenStreetMap.
+// Keys are stop ids; an unmapped leg fails the build.
 const ferryLines = JSON.parse(readFileSync(join(ROOT, "scripts/ferry-segments.json"), "utf8"));
 const drawnLegs = new Set();
 const dock = (id) => round5([net.stops[`ferry-${id}`].lon, net.stops[`ferry-${id}`].lat]);
